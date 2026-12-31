@@ -7,6 +7,7 @@
 ## Phase 2 & 3: News Ingestion & Engine
 - [x] Create `src/news_models.py`.
 - [x] Create `src/crossword_engine.py` and verify with tests.
+- [x] Review and fix `src/crossword_engine.py`: enforced `max_attempts`, early connectivity checks, real intersection validation, same-direction collision prevention, exact-position unintended word detection, duplicate word deduplication.
 - [x] Implement `src/news_ingestion.py`.
 
 ## Phase 4 & 5: AI Creator & Clue Generation
@@ -17,6 +18,9 @@
 - [x] Implement `src/evaluator.py` and verify with tests.
 - [x] Create `src/orchestrator.py` for training pipeline execution.
 
+## Testing Status
+- [x] All tests pass (7 items): crossword construction, invalid intersection rejection, disconnection rejection, duplicate handling, unintended entries detection, evaluator target range.
+
 ## Next Steps
-- Integrate real LLM providers or mock/free alternatives for actual candidate extraction and clue generation.
+- Integrate real LLM providers for candidate extraction and clue generation.
 - Full 5-round learning loop integration and verification.

@@ -46,7 +46,7 @@ class NewsIngestor:
         Ingest real news using the provided search tool function.
 
         Note: In a real implementation, we would call an external API.
-        Here, we use the search_tool_fn which wraps Claude's WebSearch capability.
+        Here, we use search_tool_fn to fetch live search engine results.
         """
         logger.info(f"Ingesting real news for {news_date}...")
 
