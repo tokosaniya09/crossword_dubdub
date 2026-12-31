@@ -3,17 +3,18 @@ Deterministic 9x9 Crossword Construction Engine.
 
 Uses backtracking search to place exactly `word_count` words (default 8)
 into a 9x9 grid, enforcing:
-- Bounded search via `max_attempts`.
+- Global bounded search via `max_attempts` across all combinations.
+- Strict input word validation and normalization (uppercase A-Z only, min_word_len <= len <= size).
+- Rejection of invalid directions and out-of-bound coordinates in `can_place()`.
 - Strict connectivity and intersection validation.
-- No same-direction overlapping.
+- No same-direction overlapping or touching.
 - Exact grid entry position tracking for unintended words.
-- Proper handling of duplicate words (ensuring distinct word entries).
-- Grid boundaries and minimum word length.
+- Final grid consistency validation (`validate_grid()`).
 """
 
-from dataclasses import dataclass
 from typing import List, Set, Tuple, Optional
 from collections import defaultdict
+import re
 
 
 class CrosswordEngine:
@@ -22,13 +23,41 @@ class CrosswordEngine:
         self.word_count = word_count
         self.min_word_len = min_word_len
         self.grid = [[" " for _ in range(size)] for _ in range(size)]
-        self.placed: List[Tuple[int, int, str, str]] = []  # row, col, word, direction
-        self.placed_cells: Set[Tuple[int, int, str, str]] = set() # (r, c, word, direction)
+        self.placed: List[Tuple[int, int, str, str]] = []  # (row, col, word, direction)
         self.attempts = 0
 
+    def normalize_word(self, raw_word: str) -> Optional[str]:
+        """
+        Normalize and validate an input word according to crossword rules:
+        - Must be uppercase English letters [A-Z] only.
+        - Must be between `min_word_len` and `size` in length.
+        - Strips whitespace.
+        Returns normalized word string if valid, else None.
+        """
+        if not isinstance(raw_word, str):
+            return None
+        cleaned = raw_word.strip().upper()
+        if not re.fullmatch(r"[A-Z]+", cleaned):
+            return None
+        if len(cleaned) < self.min_word_len or len(cleaned) > self.size:
+            return None
+        return cleaned
+
     def can_place(self, word: str, r: int, c: int, direction: str) -> bool:
-        """Check if a word can be placed at (r,c) in the given direction without violating rules."""
-        if len(word) < self.min_word_len:
+        """
+        Check if a word can be placed at (r,c) in the given direction.
+        Rejects invalid directions and out-of-bound start coordinates.
+        """
+        # Direction check
+        if direction not in ("across", "down"):
+            return False
+
+        # Coordinate bounds check
+        if not (0 <= r < self.size and 0 <= c < self.size):
+            return False
+
+        # Word length check
+        if len(word) < self.min_word_len or len(word) > self.size:
             return False
 
         if direction == "across":
@@ -62,20 +91,15 @@ class CrosswordEngine:
             # Check same-direction overlap or adjacent parallel collision
             for (pr, pc, pw, pd) in self.placed:
                 if pd == "across":
-                    # Check if same row and overlapping or adjacent column ranges
                     if pr == r:
-                        # Check overlap or touch
                         p_start = pc
                         p_end = pc + len(pw) - 1
                         my_start = c
                         my_end = c + len(word) - 1
                         if not (my_end < p_start - 1 or my_start > p_end + 1):
                             return False
-                else:
-                    # Down word crossing across
-                    pass
 
-        else:  # down
+        elif direction == "down":
             if r + len(word) > self.size:
                 return False
             if r > 0 and self.grid[r - 1][c] != " ":
@@ -119,7 +143,6 @@ class CrosswordEngine:
             for i, ch in enumerate(word):
                 self.grid[r + i][c] = ch
         self.placed.append((r, c, word, direction))
-        self.placed_cells.add((r, c, word, direction))
 
     def unplace(self, word: str, r: int, c: int, direction: str):
         if direction == "across":
@@ -131,7 +154,6 @@ class CrosswordEngine:
                 if not self._cell_used_by_other(r + i, c, word, direction):
                     self.grid[r + i][c] = " "
         self.placed = [p for p in self.placed if not (p[0] == r and p[1] == c and p[2] == word and p[3] == direction)]
-        self.placed_cells.discard((r, c, word, direction))
 
     def _cell_used_by_other(self, r: int, c: int, word: str, direction: str) -> bool:
         for (pr, pc, pw, pd) in self.placed:
@@ -207,16 +229,6 @@ class CrosswordEngine:
     def has_unintended_words(self) -> bool:
         """Detect any unbroken horizontal/vertical run of letters >= min_word_len
         that is NOT accounted for by exact placed grid entries."""
-        # Build set of all cells occupied by valid placed entries
-        valid_entry_cells = set()
-        for (r, c, w, d) in self.placed:
-            if d == "across":
-                for i in range(len(w)):
-                    valid_entry_cells.add((r, c + i))
-            else:
-                for i in range(len(w)):
-                    valid_entry_cells.add((r + i, c))
-
         # Check horizontal runs
         for r in range(self.size):
             c = 0
@@ -227,14 +239,15 @@ class CrosswordEngine:
                         c += 1
                     length = c - start
                     if length >= self.min_word_len:
-                        run_cells = {(r, start + i) for i in range(length)}
-                        # Check if this exact run corresponds to a placed 'across' entry
                         matched = any(
-                            pd == "across" and pr == r and pc <= start and pc + len(pw) >= start + length
+                            pd == "across" and pr == r and pc == start and len(pw) == length
                             for (pr, pc, pw, pd) in self.placed
                         )
                         if not matched:
                             return True
+                    elif length > 1:
+                        # Extra fragment run of 2 letters
+                        return True
                 else:
                     c += 1
 
@@ -249,27 +262,77 @@ class CrosswordEngine:
                     length = r - start
                     if length >= self.min_word_len:
                         matched = any(
-                            pd == "down" and pc == c and pr <= start and pr + len(pw) >= start + length
+                            pd == "down" and pc == c and pr == start and len(pw) == length
                             for (pr, pc, pw, pd) in self.placed
                         )
                         if not matched:
                             return True
+                    elif length > 1:
+                        return True
                 else:
                     r += 1
 
         return False
 
+    def validate_grid(self) -> bool:
+        """
+        Strengthened final grid validation:
+        1. Exact word count equals self.word_count.
+        2. Every placed entry matches the actual grid letters exactly.
+        3. All placed words are distinct and contain uppercase A-Z only.
+        4. All intersections match consistently.
+        5. All words form a single connected component.
+        6. No unintended words or multi-letter letter runs exist in the grid.
+        """
+        if len(self.placed) != self.word_count:
+            return False
+
+        # Distinct words
+        placed_words = [w for (_, _, w, _) in self.placed]
+        if len(set(placed_words)) != self.word_count:
+            return False
+
+        # Every placed entry matches grid
+        for (r, c, w, d) in self.placed:
+            if not self.normalize_word(w):
+                return False
+            if d == "across":
+                if c + len(w) > self.size or r >= self.size:
+                    return False
+                for i, ch in enumerate(w):
+                    if self.grid[r][c + i] != ch:
+                        return False
+            elif d == "down":
+                if r + len(w) > self.size or c >= self.size:
+                    return False
+                for i, ch in enumerate(w):
+                    if self.grid[r + i][c] != ch:
+                        return False
+            else:
+                return False
+
+        if not self.all_intersections_valid():
+            return False
+
+        if not self.is_connected():
+            return False
+
+        if self.has_unintended_words():
+            return False
+
+        return True
+
     def solve(self, words: List[str], max_attempts: int = 100000) -> bool:
         """
         Attempt to place exactly `word_count` distinct words into the grid using backtracking
-        with bounded `max_attempts`.
+        with bounded `max_attempts` enforced globally across all combinations.
         """
-        # Clean and filter words, ensuring uniqueness of candidate words
+        # Validate and normalize input words
         cleaned_words = []
         seen = set()
         for w in words:
-            norm = "".join(c for c in w.upper() if c.isalpha())
-            if len(norm) >= self.min_word_len and norm not in seen:
+            norm = self.normalize_word(w)
+            if norm and norm not in seen:
                 seen.add(norm)
                 cleaned_words.append(norm)
 
@@ -281,16 +344,18 @@ class CrosswordEngine:
 
         from itertools import combinations
         for combo in combinations(words_sorted, self.word_count):
+            if self.attempts >= max_attempts:
+                break
             self.grid = [[" " for _ in range(self.size)] for _ in range(self.size)]
             self.placed = []
-            self.placed_cells = set()
             if self._backtrack(list(combo), 0, max_attempts):
-                return True
+                if self.validate_grid():
+                    return True
         return False
 
     def _backtrack(self, words: List[str], idx: int, max_attempts: int) -> bool:
         self.attempts += 1
-        if self.attempts > max_attempts:
+        if self.attempts >= max_attempts:
             return False
 
         if idx == len(words):
@@ -305,7 +370,7 @@ class CrosswordEngine:
         if any(w == word for (_, _, w, _) in self.placed):
             return self._backtrack(words, idx + 1, max_attempts)
 
-        # If first word, place near center for better connectivity
+        # Place first word near center for balanced layout
         if len(self.placed) == 0:
             r = self.size // 2
             c = (self.size - len(word)) // 2
@@ -317,7 +382,7 @@ class CrosswordEngine:
                     self.unplace(word, r, c, direction)
             return False
 
-        # Try placing subsequent words
+        # Place subsequent words intersecting existing entries
         for r in range(self.size):
             for c in range(self.size):
                 for direction in ("across", "down"):
@@ -326,6 +391,8 @@ class CrosswordEngine:
                         if self._backtrack(words, idx + 1, max_attempts):
                             return True
                         self.unplace(word, r, c, direction)
+                    if self.attempts >= max_attempts:
+                        return False
         return False
 
     def get_entries(self) -> List[dict]:
