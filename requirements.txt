@@ -1,0 +1,6 @@
+pytest
+requests
+python-dotenv
+# Constraint solver / crossword generation libraries
+# We might need custom logic or specialized solvers
+# Starting with standard lib first for flexibility
