@@ -156,3 +156,19 @@
 
 ### Status
 - Phase B corrections complete. Tests: 23 passed, 14 skipped.
+
+## [2027-01-01] Phase C: Alembic Migrations
+
+### Setup
+- `alembic init alembic`
+- env.py configured to use `src.db.config.get_database_url()` and `Base.metadata`.
+- Models imported to register tables.
+- No hardcoded credentials; no duplicate configuration.
+
+### Initial migration
+- Created `alembic/versions/0001_initial_schema.py` manually (offline generation not possible without a live DB).
+- Includes all 5 tables, UUID PKs, JSONB, FKs with ON DELETE rules, unique/check constraints, indexes, timestamps.
+- Downgrade drops tables in reverse dependency order.
+
+### Status
+- Phase C migration files complete. Live upgrade/downgrade tests require a dedicated PostgreSQL test database.
