@@ -30,7 +30,7 @@
 
 ## Testing Status
 - [x] All 12 unit and regression tests passed successfully (`pytest tests/test_crossword_engine.py -v`).
-- [x] Phase A DB connectivity tests passed (2/2).
+- [x] Phase A DB connectivity tests passed (3/3, 1 skipped - real Neon).
 
 ## Next Steps
 - Integrate real LLM providers for candidate extraction and clue generation.

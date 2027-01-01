@@ -52,3 +52,36 @@
 - **Verification**: All 12 unit and regression tests pass successfully.
 - **Status**: Resolved
 
+
+---
+
+## [2027-01-01] Phase A: Database Configuration & Neon Connectivity
+
+### Issue 1: Silent SQLite fallback
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Database Configuration
+- **File**: `src/db/config.py`
+- **Function**: `_resolve_database_url()`
+- **Root cause**: Original code silently fell back to SQLite when `DATABASE_URL` was missing, masking misconfiguration.
+- **Solution**: Removed silent fallback; `_resolve_database_url()` now raises `ConfigurationError` unless `DATABASE_URL` is set (or explicit SQLite opt-in via `ENVIRONMENT=test` + `SQLITE_TEST_DB`).
+- **Verification**: `test_missing_database_url_raises_configuration_error` passes.
+- **Status**: Resolved
+
+### Issue 2: Module-level engine/session creation failing on import
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Database Configuration
+- **File**: `src/db/config.py`
+- **Root cause**: `SessionLocal = sessionmaker(..., bind=get_engine())` executed at import time, triggering `_resolve_database_url()` and raising `ConfigurationError` before tests could assert it.
+- **Solution**: Introduced lazy `_LazySessionFactory` proxy deferring engine resolution until first use; `reset_config()` resets factory cache. Engine already wrapped in `_LazyEngine` proxy.
+- **Verification**: `test_missing_database_url_raises_configuration_error`, `test_sqlite_only_allowed_in_test_environment` pass; full suite 18 passed, 1 skipped.
+- **Status**: Resolved
+
+### Issue 3: Credential-safe logging
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Database Configuration
+- **File**: `src/db/config.py`
+- **Function**: `_mask_credentials()`, `check_connection()`
+- **Root cause**: Risk of leaking database URL/password in logs.
+- **Solution**: Added `_mask_credentials()` using SQLAlchemy URL parser; session errors log generic messages without URLs.
+- **Verification**: Code review; no credentials logged.
+- **Status**: Resolved
