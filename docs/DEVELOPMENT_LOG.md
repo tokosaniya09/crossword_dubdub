@@ -125,3 +125,18 @@
 - **Solution**: Session and connection errors log generic messages; `_mask_credentials()` available for safe URL rendering. No URL/password logged.
 - **Verification**: Code review.
 - **Status**: Resolved
+
+## [2027-01-01] Phase B: SQLAlchemy Models and Relationships
+
+### Implemented models in src/db/models.py
+- ExperimentRun, NewsSnapshot, Article, PuzzleRun, CleanupLog
+- PostgreSQL UUID and JSONB types
+- Relationships, foreign keys, check constraints, unique constraints, indexes
+- Cascade: articles cascade delete with snapshot; experiments use SET NULL on snapshot/puzzle_run
+
+### Testing note
+- Models require PostgreSQL (Neon) for integration tests; SQLite cannot render UUID/JSONB.
+- Use RUN_REAL_DB_TESTS=1 with a dedicated Neon test branch.
+
+### Status
+- Phase B models complete. Awaiting review.
