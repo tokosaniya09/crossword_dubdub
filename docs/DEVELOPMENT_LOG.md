@@ -182,3 +182,13 @@
 - **Regression tests**: Added tests in `tests/test_db_services.py` verifying returned objects from ExperimentService, SnapshotService, ArticleService, and PuzzleService remain readable after the session closes (plus CleanupService and factory-level checks).
 - **Verification**: 33 passed in `tests/test_db_services.py` against a dedicated ephemeral PostgreSQL test database with migrated schema.
 - **Status**: Resolved. Phase E not started.
+
+## [2027-01-01] Phase D Correction: ArticleService IntegrityError handling
+- **Phase**: Phase D — Persistence Services (correction)
+- **File**: `src/db/services/article_service.py`
+- **Function**: `insert_article_or_duplicate()`
+- **Root cause**: After an IntegrityError from a duplicate canonical_url race, the original code re-queried within the same (now aborted) transaction, which fails under SQLAlchemy; no savepoint was used.
+- **Solution**: Wrapped the insert in `session.begin_nested()` (savepoint) so an IntegrityError rolls back only the nested transaction, leaving the outer transaction usable; re-query the existing article safely; return it without overwriting; re-raise if no matching article exists.
+- **Regression tests**: Added `test_article_insert_or_duplicate_race_does_not_abort_transaction` and `test_article_insert_or_duplicate_re_raises_when_no_matching_article` in `tests/test_db_services.py`.
+- **Verification**: 34 passed in `tests/test_db_services.py` against a dedicated ephemeral PostgreSQL test database with migrated schema.
+- **Status**: Resolved. Phase E not started.

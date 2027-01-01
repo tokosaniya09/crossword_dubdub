@@ -128,6 +128,10 @@ def insert_article_or_duplicate(snapshot_id, title: str, canonical_url: str, top
 
     This is the non-throwing helper for idempotent ingestion. It does NOT
     overwrite the existing article; it returns the stored row.
+
+    The insert runs inside a savepoint so that a concurrent insert of the same
+    canonical URL (IntegrityError) can be rolled back to the savepoint without
+    aborting the outer transaction; the existing row is then re-read safely.
     """
     with get_session() as session:
         _validate_articles_not_completed(session, snapshot_id)
@@ -135,22 +139,26 @@ def insert_article_or_duplicate(snapshot_id, title: str, canonical_url: str, top
         if existing is not None:
             return existing
         try:
-            return repo.insert(
-                session,
-                snapshot_id=snapshot_id,
-                title=title,
-                canonical_url=canonical_url,
-                topic=topic,
-                source_name=source_name,
-                publication_datetime=publication_datetime,
-                publication_timezone=publication_timezone,
-                extracted_content=extracted_content,
-                content_hash=content_hash,
-                extraction_status=extraction_status,
-            )
+            # Savepoint: an IntegrityError (e.g. duplicate canonical_url from a
+            # concurrent writer) rolls back only this nested transaction, leaving
+            # the outer transaction usable for the re-query below.
+            with session.begin_nested():
+                return repo.insert(
+                    session,
+                    snapshot_id=snapshot_id,
+                    title=title,
+                    canonical_url=canonical_url,
+                    topic=topic,
+                    source_name=source_name,
+                    publication_datetime=publication_datetime,
+                    publication_timezone=publication_timezone,
+                    extracted_content=extracted_content,
+                    content_hash=content_hash,
+                    extraction_status=extraction_status,
+                )
         except IntegrityError:
-            # Race: another writer inserted between our check and insert.
-            # Re-read and return the winner; never overwrite.
+            # The failed savepoint was rolled back by SQLAlchemy; the outer
+            # transaction is no longer in a failed state, so this query works.
             existing = repo.get_by_canonical_url(session, snapshot_id, canonical_url)
             if existing is None:
                 raise
