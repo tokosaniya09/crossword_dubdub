@@ -152,20 +152,26 @@ class CrosswordEngine:
         self.placed.append((r, c, word, direction))
 
     def unplace(self, word: str, r: int, c: int, direction: str):
+        """
+        Remove a word from the grid.
+        First removes from self.placed, then clears cells only if no other word uses them.
+        """
+        # 1. Remove from self.placed first
+        self.placed = [p for p in self.placed if not (p[0] == r and p[1] == c and p[2] == word and p[3] == direction)]
+
+        # 2. Clear cells only if no remaining entry uses them
         if direction == "across":
             for i in range(len(word)):
-                if not self._cell_used_by_other(r, c + i, word, direction):
+                if not self._cell_is_occupied(r, c + i):
                     self.grid[r][c + i] = " "
         else:
             for i in range(len(word)):
-                if not self._cell_used_by_other(r + i, c, word, direction):
+                if not self._cell_is_occupied(r + i, c):
                     self.grid[r + i][c] = " "
-        self.placed = [p for p in self.placed if not (p[0] == r and p[1] == c and p[2] == word and p[3] == direction)]
 
-    def _cell_used_by_other(self, r: int, c: int, word: str, direction: str) -> bool:
+    def _cell_is_occupied(self, r: int, c: int) -> bool:
+        """Check if any currently placed word occupies the given cell."""
         for (pr, pc, pw, pd) in self.placed:
-            if pr == r and pc == c and pw == word and pd == direction:
-                continue
             if pd == "across":
                 if pr == r and pc <= c < pc + len(pw):
                     return True
@@ -378,68 +384,65 @@ class CrosswordEngine:
         if len(cleaned_words) < self.word_count:
             return False
 
-        # Try original order combo combinations as well as sorted order combinations
+        # Try original order and sorted order (longer words first often helps)
         orders = [
             cleaned_words,
             sorted(cleaned_words, key=lambda w: -len(w)),
         ]
         self.attempts = 0
 
-        from itertools import combinations
         for word_list in orders:
-            for combo in combinations(word_list, self.word_count):
-                if self.attempts >= max_attempts:
-                    break
-                self.grid = [[" " for _ in range(self.size)] for _ in range(self.size)]
-                self.placed = []
-                if self._backtrack(list(combo), 0, max_attempts):
-                    if self.validate_grid():
-                        return True
+            if self.attempts >= max_attempts:
+                break
+            self.grid = [[" " for _ in range(self.size)] for _ in range(self.size)]
+            self.placed = []
+            if self._backtrack(word_list, set(), max_attempts):
+                if self.validate_grid():
+                    return True
         return False
 
-    def _backtrack(self, words: List[str], idx: int, max_attempts: int) -> bool:
+    def _backtrack(self, words: List[str], used_indices: Set[int], max_attempts: int) -> bool:
         self.attempts += 1
         if self.attempts >= max_attempts:
             return False
 
-        if idx == len(words):
+        if len(self.placed) == self.word_count:
+            # Basic validation check for the candidate grid
             return (
-                len(self.placed) == self.word_count
-                and self.is_connected()
+                self.is_connected()
                 and self.all_intersections_valid()
                 and not self.has_unintended_words()
             )
 
-        word = words[idx]
-        if any(w == word for (_, _, w, _) in self.placed):
-            return self._backtrack(words, idx + 1, max_attempts)
+        # Try every remaining word in the pool for the next slot
+        for i in range(len(words)):
+            if i in used_indices:
+                continue
 
-        # Place first word: try all valid positions so the solver is not
-        # restricted to a single center placement that may be unsolvable.
-        if len(self.placed) == 0:
+            word = words[i]
+
+            # Optimization: for first word, we try all positions.
+            # For subsequent words, we also try all positions, but can_place
+            # will only allow those that intersect existing words.
             for r in range(self.size):
                 for c in range(self.size):
                     for direction in ("across", "down"):
                         if self.can_place(word, r, c, direction):
                             self.place(word, r, c, direction)
-                            if self._backtrack(words, idx + 1, max_attempts):
+                            used_indices.add(i)
+                            if self._backtrack(words, used_indices, max_attempts):
                                 return True
+                            used_indices.remove(i)
                             self.unplace(word, r, c, direction)
-                            if self.attempts >= max_attempts:
-                                return False
-            return False
 
-        # Place subsequent words intersecting existing entries
-        for r in range(self.size):
-            for c in range(self.size):
-                for direction in ("across", "down"):
-                    if self.can_place(word, r, c, direction):
-                        self.place(word, r, c, direction)
-                        if self._backtrack(words, idx + 1, max_attempts):
-                            return True
-                        self.unplace(word, r, c, direction)
-                    if self.attempts >= max_attempts:
-                        return False
+                        if self.attempts >= max_attempts:
+                            return False
+
+            # If this is the first word and we couldn't place it anywhere,
+            # or if we are deep in and this word specifically couldn't be placed,
+            # we don't necessarily give up on the whole branch yet;
+            # the loop continues to try other 'i' in 'words'.
+
         return False
 
     def get_entries(self) -> List[dict]:

@@ -1,0 +1,248 @@
+{
+  "puzzle_id": "test-gen-1",
+  "news_date": "2026-12-30",
+  "grid": [
+    "TRAILER##",
+    "##L######",
+    "##BUDGET#",
+    "##U#####S",
+    "##MEDAL#I",
+    "#####C##N",
+    "WICKET##G",
+    "#####O##E",
+    "###MERGER"
+  ],
+  "words": [
+    {
+      "id": "1A",
+      "direction": "across",
+      "row": 1,
+      "col": 1,
+      "answer": "TRAILER",
+      "clue": "X X X TRAILER",
+      "topic": "sports",
+      "source": {
+        "title": "News about TRAILER",
+        "url": "https://example.com/news/trailer",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "2D",
+      "direction": "down",
+      "row": 1,
+      "col": 3,
+      "answer": "ALBUM",
+      "clue": "X X X ALBUM",
+      "topic": "sports",
+      "source": {
+        "title": "News about ALBUM",
+        "url": "https://example.com/news/album",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "3A",
+      "direction": "across",
+      "row": 3,
+      "col": 3,
+      "answer": "BUDGET",
+      "clue": "X X X BUDGET",
+      "topic": "sports",
+      "source": {
+        "title": "News about BUDGET",
+        "url": "https://example.com/news/budget",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "4A",
+      "direction": "across",
+      "row": 5,
+      "col": 3,
+      "answer": "MEDAL",
+      "clue": "X X X MEDAL",
+      "topic": "sports",
+      "source": {
+        "title": "News about MEDAL",
+        "url": "https://example.com/news/medal",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "5D",
+      "direction": "down",
+      "row": 5,
+      "col": 6,
+      "answer": "ACTOR",
+      "clue": "X X X ACTOR",
+      "topic": "sports",
+      "source": {
+        "title": "News about ACTOR",
+        "url": "https://example.com/news/actor",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "6A",
+      "direction": "across",
+      "row": 7,
+      "col": 1,
+      "answer": "WICKET",
+      "clue": "X X X WICKET",
+      "topic": "sports",
+      "source": {
+        "title": "News about WICKET",
+        "url": "https://example.com/news/wicket",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "7A",
+      "direction": "across",
+      "row": 9,
+      "col": 4,
+      "answer": "MERGER",
+      "clue": "X X X MERGER",
+      "topic": "sports",
+      "source": {
+        "title": "News about MERGER",
+        "url": "https://example.com/news/merger",
+        "published_date": "2026-12-30"
+      }
+    },
+    {
+      "id": "8D",
+      "direction": "down",
+      "row": 4,
+      "col": 9,
+      "answer": "SINGER",
+      "clue": "X X X SINGER",
+      "topic": "sports",
+      "source": {
+        "title": "News about SINGER",
+        "url": "https://example.com/news/singer",
+        "published_date": "2026-12-30"
+      }
+    }
+  ],
+  "plays": [
+    {
+      "persona": "sports_fan",
+      "attempts": [
+        {
+          "word": "1A",
+          "guess": "TRAILER"
+        },
+        {
+          "word": "2D",
+          "guess": "ALBUM"
+        },
+        {
+          "word": "3A",
+          "guess": "BUDGET"
+        },
+        {
+          "word": "4A",
+          "guess": "MEDAL"
+        },
+        {
+          "word": "5D",
+          "guess": "ACTOR"
+        },
+        {
+          "word": "6A",
+          "guess": "WICKET"
+        },
+        {
+          "word": "7A",
+          "guess": "MERGER"
+        },
+        {
+          "word": "8D",
+          "guess": "SINGER"
+        }
+      ],
+      "gave_up": false,
+      "words_solved": 8
+    },
+    {
+      "persona": "entertainment_fan",
+      "attempts": [
+        {
+          "word": "1A",
+          "guess": "TRAILER"
+        },
+        {
+          "word": "2D",
+          "guess": "ALBUM"
+        },
+        {
+          "word": "3A",
+          "guess": "BUDGET"
+        },
+        {
+          "word": "4A",
+          "guess": "MEDAL"
+        },
+        {
+          "word": "5D",
+          "guess": "ACTOR"
+        },
+        {
+          "word": "6A",
+          "guess": "WICKET"
+        },
+        {
+          "word": "7A",
+          "guess": "MERGER"
+        },
+        {
+          "word": "8D",
+          "guess": "SINGER"
+        }
+      ],
+      "gave_up": false,
+      "words_solved": 8
+    },
+    {
+      "persona": "current_affairs_fan",
+      "attempts": [
+        {
+          "word": "1A",
+          "guess": "TRAILER"
+        },
+        {
+          "word": "2D",
+          "guess": "ALBUM"
+        },
+        {
+          "word": "3A",
+          "guess": "BUDGET"
+        },
+        {
+          "word": "4A",
+          "guess": "MEDAL"
+        },
+        {
+          "word": "5D",
+          "guess": "ACTOR"
+        },
+        {
+          "word": "6A",
+          "guess": "WICKET"
+        },
+        {
+          "word": "7A",
+          "guess": "MERGER"
+        },
+        {
+          "word": "8D",
+          "guess": "SINGER"
+        }
+      ],
+      "gave_up": false,
+      "words_solved": 8
+    }
+  ]
+}

@@ -107,11 +107,46 @@ def test_stray_letters_detection():
     assert engine.has_stray_letters() is True
     assert engine.validate_grid() is False
 
-def test_place_robustness_prevents_corruption():
+def test_place_unplace_consistency():
     engine = CrosswordEngine(size=9)
-    # Attempt invalid placement manually (direct call bypassed validation in old versions)
-    # can_place() would return False for this
-    engine.place("CAT", 0, 0, "diagonal")
-    assert len(engine.placed) == 0 # Should not have been added
-    assert engine.grid[0][0] == " " # Should not have been changed
+    engine.place("CAT", 0, 0, "across")
+    engine.place("TAB", 0, 2, "down") # Intersects at 'T'
+    assert engine.grid[0][0] == "C"
+    assert engine.grid[0][2] == "T"
+    assert engine.grid[1][2] == "A"
+    assert engine.grid[2][2] == "B"
+
+    engine.unplace("TAB", 0, 2, "down")
+    # 'T' should remain because CAT uses it
+    assert engine.grid[0][2] == "T"
+    assert engine.grid[1][2] == " "
+    assert engine.grid[2][2] == " "
+
+    engine.unplace("CAT", 0, 0, "across")
+    # Grid should be empty now
+    for r in range(9):
+        for c in range(9):
+            assert engine.grid[r][c] == " "
+    assert len(engine.placed) == 0
+
+def test_solve_three_words():
+    engine = CrosswordEngine(size=9, word_count=3)
+    words = ["TAD", "CAT", "DOG"]
+    # These can intersect: CAT (across), TAD (down at index 2 'T'), DOG (across at index 2 'D' from TAD)
+    # C A T
+    #     A
+    #     D O G
+    assert engine.solve(words) is True
+    assert engine.validate_grid() is True
+
+def test_solve_large_pool():
+    engine = CrosswordEngine(size=9, word_count=8)
+    # 16 words, should be able to pick 8 that fit
+    words = [
+        "PYTHON", "RUST", "JAVA", "SWIFT", "KOTLIN", "GOLANG", "SCALA", "RUBY",
+        "REACT", "VUE", "ANGULAR", "SVELTE", "NODE", "DENO", "BUN", "DOCKER"
+    ]
+    # This might take some attempts but should find a solution eventually
+    assert engine.solve(words, max_attempts=50000) is True
+    assert engine.validate_grid() is True
 

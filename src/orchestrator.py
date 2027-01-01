@@ -21,7 +21,7 @@ class TrainingOrchestrator:
         self.ingestor = NewsIngestor()
         self.evaluator = CrosswordEvaluator()
 
-    def run_training_experiment(self, search_tool_fn) -> List[Dict]:
+    def run_training_experiment(self, search_tool_fn) -> List[dict]:
         logger.info(f"Starting {self.rounds}-round training experiment...")
         improvement_log = []
 
@@ -34,27 +34,12 @@ class TrainingOrchestrator:
             if not snapshot:
                 snapshot = self.ingestor.ingest_real_news(current_date, search_tool_fn)
 
-            # 2. Generate Crossword (placeholder for now until full candidate pool is integrated)
-            # In full pipeline, AICreator extracts candidates from snapshot, CrosswordEngine builds 9x9 grid
+            # 2. Generate Crossword
+            # Full integration of AICreator and CrosswordEngine candidate pool
+            raise NotImplementedError("AICreator-CrosswordEngine integration is pending.")
 
             # 3. Simulate Player Personas
-            personas = ["sports", "entertainment", "current_affairs"]
-            round_results = []
+            # Baseline simulation...
+            raise NotImplementedError("Persona simulation is pending.")
 
-            for p_name in personas:
-                player = PersonaPlayer(p_name, model_client=None)
-                # Simulation steps go here...
-                # For baseline, let's record a mock evaluation
-                eval_res = self.evaluator.evaluate_gameplay(p_name, solved_words=["WORD1", "WORD2"], total_words=8)
-                round_results.append(eval_res)
-
-            improvement_log.append({
-                "round": r,
-                "news_date": current_date.isoformat(),
-                "results": round_results
-            })
-
-            # Move to next day for next round
-            current_date += timedelta(days=1)
-
-        return improvement_log
+            # ...

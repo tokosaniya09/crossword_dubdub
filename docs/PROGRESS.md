@@ -7,21 +7,16 @@
 ## Phase 2 & 3: News Ingestion & Engine
 - [x] Create `src/news_models.py`.
 - [x] Create `src/crossword_engine.py` and verify with comprehensive tests.
-- [x] Completed Crossword Engine Hardening:
-  - Global search budget enforced across all combination iterations.
-  - Strict input word validation and normalization (`normalize_word`).
-  - Direction and coordinate validation in `can_place()`.
-  - Strengthened final grid validation (`validate_grid()`).
-  - 8-word 9x9 integration test successfully passing.
+- [x] Completed Crossword Engine Hardening (unplace, solver improvement).
 - [x] Implement `src/news_ingestion.py`.
 
 ## Phase 4 & 5: AI Creator & Clue Generation
-- [x] Draft `src/ai_creator.py`.
+- [ ] Draft `src/ai_creator.py`.
 
 ## Phase 6 & 7: Player Personas, Evaluator & Autonomous Learning
-- [x] Implement `src/player_personas.py`.
-- [x] Implement `src/evaluator.py` and verify with tests.
-- [x] Create `src/orchestrator.py` for training pipeline execution.
+- [ ] Implement `src/player_personas.py`.
+- [ ] Implement `src/evaluator.py`.
+- [ ] Create `src/orchestrator.py` (not yet functional/integrated).
 
 ## Testing Status
 - [x] All 12 unit and regression tests passed successfully (`pytest tests/test_crossword_engine.py -v`).
