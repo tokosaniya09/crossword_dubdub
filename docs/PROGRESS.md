@@ -4,6 +4,16 @@
 - [x] Create documentation directory and mandatory files.
 - [x] Setup Python virtual environment and dependencies.
 
+## Phase 2: Neon PostgreSQL & Persistence Layer
+- [x] Phase A: Database configuration and Neon connectivity (`src/db/config.py`, `.env.example`, `tests/test_db_connectivity.py`).
+- [ ] Phase B: SQLAlchemy models and relationships.
+- [ ] Phase C: Alembic migrations.
+- [ ] Phase D: Snapshot and article persistence services.
+- [ ] Phase E: Snapshot immutability and isolation.
+- [ ] Phase F: Cleanup service with dry-run support.
+- [ ] Phase G: GitHub Actions scheduled cleanup workflow.
+- [ ] Phase H: PostgreSQL integration tests.
+
 ## Phase 2 & 3: News Ingestion & Engine
 - [x] Create `src/news_models.py`.
 - [x] Create `src/crossword_engine.py` and verify with comprehensive tests.
@@ -20,7 +30,9 @@
 
 ## Testing Status
 - [x] All 12 unit and regression tests passed successfully (`pytest tests/test_crossword_engine.py -v`).
+- [x] Phase A DB connectivity tests passed (2/2).
 
 ## Next Steps
 - Integrate real LLM providers for candidate extraction and clue generation.
 - Full 5-round learning loop integration and verification.
+- Phase B: SQLAlchemy models and relationships.
