@@ -10,7 +10,8 @@
 - [x] Phase C: Alembic migrations.
 - [x] Phase D: Persistence services under `src/db/repositories/` and `src/db/services/` (experiment, snapshot, article, puzzle, cleanup).
 - [x] Phase D review correction: `expire_on_commit=False` in `_safe_session_factory()`; regression tests for all four services pass (33 passed).
-- [ ] Phase E: Snapshot immutability and isolation.
+- [x] Phase E: Snapshot immutability triggers (Alembic 0002), application-level guards already in place.
+- [ ] Phase F: Cleanup service with dry-run support.
 - [ ] Phase F: Cleanup service with dry-run support.
 - [ ] Phase G: GitHub Actions scheduled cleanup workflow.
 - [ ] Phase H: PostgreSQL integration tests.

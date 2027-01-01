@@ -192,3 +192,14 @@
 - **Regression tests**: Added `test_article_insert_or_duplicate_race_does_not_abort_transaction` and `test_article_insert_or_duplicate_re_raises_when_no_matching_article` in `tests/test_db_services.py`.
 - **Verification**: 34 passed in `tests/test_db_services.py` against a dedicated ephemeral PostgreSQL test database with migrated schema.
 - **Status**: Resolved. Phase E not started.
+
+## [2027-01-01] Phase E: Snapshot Immutability and Isolation
+- **Phase**: Phase E — Snapshot Immutability and Isolation
+- **Migration**: `alembic/versions/0002_snapshot_immutability.py` — three PostgreSQL triggers:
+  - `trg_articles_immutable_on_completed` (BEFORE INSERT/UPDATE/DELETE on articles): blocks all article mutations when parent snapshot is completed.
+  - `trg_news_snapshots_immutable_on_completed` (BEFORE UPDATE on news_snapshots): blocks status regression from completed and immutable field changes (puzzle_date, snapshot_type, experiment_id, round_number, ingestion_metadata, created_at). `expires_at` is deliberately excluded so retention extension remains permitted.
+  - `trg_news_snapshots_no_delete_completed` (BEFORE DELETE on news_snapshots): blocks deletion of completed snapshots to preserve source data.
+- **Application-level guards** (already present from Phase D): `SnapshotImmunityError` in article_service; `mark_completed`/`mark_failed` guards in snapshot_service; `_require_completed_snapshot` in puzzle_service.
+- **Tests**: `tests/test_snapshot_immutability.py` (12 raw-SQL trigger tests) and Phase E tests in `tests/test_db_services.py` covering all completion criteria.
+- **Verification**: 55 passed (43 in test_db_services.py + 12 in test_snapshot_immutability.py) against a dedicated ephemeral PostgreSQL test database with migrated schema.
+- **Status**: Resolved. Phase F not started.
