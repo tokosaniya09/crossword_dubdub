@@ -85,3 +85,43 @@
 - **Solution**: Added `_mask_credentials()` using SQLAlchemy URL parser; session errors log generic messages without URLs.
 - **Verification**: Code review; no credentials logged.
 - **Status**: Resolved
+
+## [2027-01-01] Phase A Final Corrections
+
+### Issue 1: Session tests now use actual get_session()
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Final Corrections
+- **File**: `tests/test_db_connectivity.py`
+- **Root cause**: Original session tests used a manually created SessionLocal, not the actual `get_session()` context manager from config.py.
+- **Solution**: Rewrote `test_session_commit_and_rollback` to monkeypatch the engine and use `config.get_session()`, verifying commit, rollback, and session closure.
+- **Verification**: Test passes.
+- **Status**: Resolved
+
+### Issue 2: Engine disposal in reset_config()
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Final Corrections
+- **File**: `src/db/config.py`
+- **Function**: `reset_config()`
+- **Root cause**: `reset_config()` cleared cached references without disposing the SQLAlchemy engine, leaking connections.
+- **Solution**: Added `_engine.dispose()` call before clearing references.
+- **Verification**: Code review; no connection leaks.
+- **Status**: Resolved
+
+### Issue 3: Pooling configuration validation
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Final Corrections
+- **File**: `src/db/config.py`
+- **Function**: `_build_engine()`
+- **Root cause**: Pool values (pool_size, max_overflow, pool_timeout, pool_recycle) were not validated; negative or unreasonable values could be passed silently.
+- **Solution**: Added validation rejecting negative/out-of-range values with clear `ConfigurationError` messages.
+- **Verification**: Code review; invalid configs now raise.
+- **Status**: Resolved
+
+### Issue 4: Credential-safe error logging
+- **Date**: 2027-01-01
+- **Phase**: Phase A — Final Corrections
+- **File**: `src/db/config.py`
+- **Root cause**: Risk of leaking connection URLs/credentials in error logs.
+- **Solution**: Session and connection errors log generic messages; `_mask_credentials()` available for safe URL rendering. No URL/password logged.
+- **Verification**: Code review.
+- **Status**: Resolved

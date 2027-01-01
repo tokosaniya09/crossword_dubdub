@@ -73,6 +73,16 @@ def _build_engine(database_url: str) -> Engine:
     pool_timeout = _env_int("DB_POOL_TIMEOUT", 30)
     pool_recycle = _env_int("DB_POOL_RECYCLE", 1800)
 
+    # Validate pooling configuration.
+    if pool_size < 0 or pool_size > 100:
+        raise ConfigurationError(f"DB_POOL_SIZE must be between 0 and 100, got {pool_size}")
+    if max_overflow < 0 or max_overflow > 100:
+        raise ConfigurationError(f"DB_MAX_OVERFLOW must be between 0 and 100, got {max_overflow}")
+    if pool_timeout <= 0 or pool_timeout > 300:
+        raise ConfigurationError(f"DB_POOL_TIMEOUT must be between 1 and 300, got {pool_timeout}")
+    if pool_recycle < 0 or pool_recycle > 86400:
+        raise ConfigurationError(f"DB_POOL_RECYCLE must be between 0 and 86400, got {pool_recycle}")
+
     kwargs = {"future": True, "pool_pre_ping": True}
     if database_url.startswith("sqlite"):
         from sqlalchemy.pool import StaticPool
@@ -107,6 +117,11 @@ def get_engine() -> Engine:
 def reset_config():
     """Reset cached config, useful for tests."""
     global _DATABASE_URL, _engine
+    if _engine is not None:
+        try:
+            _engine.dispose()
+        except Exception:
+            pass
     _DATABASE_URL = None
     _engine = None
     SessionLocal._factory = None
