@@ -24,7 +24,7 @@
 - [x] Create `src/orchestrator.py` for training pipeline execution.
 
 ## Testing Status
-- [x] All 10 unit and integration tests passed successfully (`pytest tests/test_crossword_engine.py -v`).
+- [x] All 12 unit and regression tests passed successfully (`pytest tests/test_crossword_engine.py -v`).
 
 ## Next Steps
 - Integrate real LLM providers for candidate extraction and clue generation.

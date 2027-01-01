@@ -136,6 +136,13 @@ class CrosswordEngine:
         return True
 
     def place(self, word: str, r: int, c: int, direction: str):
+        """
+        Place a word in the grid.
+        Robustness: Re-validates placement to prevent grid corruption from invalid direct calls.
+        """
+        if not self.can_place(word, r, c, direction):
+            return
+
         if direction == "across":
             for i, ch in enumerate(word):
                 self.grid[r][c + i] = ch
@@ -164,6 +171,27 @@ class CrosswordEngine:
                     return True
             else:
                 if pc == c and pr <= r < pr + len(pw):
+                    return True
+        return False
+
+    def _get_expected_cells(self) -> Set[Tuple[int, int]]:
+        """Return the set of (r, c) coordinates that should be occupied by placed entries."""
+        expected = set()
+        for (r, c, w, d) in self.placed:
+            if d == "across":
+                for i in range(len(w)):
+                    expected.add((r, c + i))
+            else:
+                for i in range(len(w)):
+                    expected.add((r + i, c))
+        return expected
+
+    def has_stray_letters(self) -> bool:
+        """Detect any letter in the grid (isolated or orphan) not belonging to any placed entry."""
+        expected = self._get_expected_cells()
+        for r in range(self.size):
+            for c in range(self.size):
+                if self.grid[r][c] != " " and (r, c) not in expected:
                     return True
         return False
 
@@ -277,13 +305,21 @@ class CrosswordEngine:
     def validate_grid(self) -> bool:
         """
         Strengthened final grid validation:
-        1. Exact word count equals self.word_count.
-        2. Every placed entry matches the actual grid letters exactly.
-        3. All placed words are distinct and contain uppercase A-Z only.
-        4. All intersections match consistently.
-        5. All words form a single connected component.
-        6. No unintended words or multi-letter letter runs exist in the grid.
+        1. Grid always has exactly the configured dimensions (size x size).
+        2. Exact word count equals self.word_count.
+        3. Every placed entry matches the actual grid letters exactly.
+        4. All placed words are distinct and contain uppercase A-Z only.
+        5. All intersections match consistently.
+        6. All words form a single connected component.
+        7. No unintended words or isolated/orphan letters exist in the grid.
         """
+        # 1. Grid dimensions
+        if len(self.grid) != self.size:
+            return False
+        if any(len(row) != self.size for row in self.grid):
+            return False
+
+        # 2. Exact word count
         if len(self.placed) != self.word_count:
             return False
 
@@ -318,6 +354,9 @@ class CrosswordEngine:
             return False
 
         if self.has_unintended_words():
+            return False
+
+        if self.has_stray_letters():
             return False
 
         return True

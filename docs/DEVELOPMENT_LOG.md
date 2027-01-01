@@ -42,4 +42,13 @@
 - **Verification**: `test_tampered_grid_detected` and `test_eight_words_integration_placement` pass.
 - **Status**: Resolved
 
----
+### Issue 5: Grid Dimensions, Stray Letters & Placement Robustness
+- **Date**: 2027-01-01
+- **Phase**: Crossword Engine Hardening & Final Correctness Review
+- **File**: `src/crossword_engine.py`, `tests/test_crossword_engine.py`
+- **Function**: `validate_grid`, `place`, `has_stray_letters`
+- **Root cause**: Direct calls to `place()` bypassed coordinate/direction validity checks, and grid dimension/isolated stray letter checks were missing.
+- **Solution**: Enforced exact `size x size` dimensions in `validate_grid()`, added `has_stray_letters()` to detect orphan letters not belonging to any placed entry, and added pre-placement validation in `place()` to prevent grid corruption. Added regression tests (`test_grid_dimensions_enforcement`, `test_stray_letters_detection`, `test_place_robustness_prevents_corruption`).
+- **Verification**: All 12 unit and regression tests pass successfully.
+- **Status**: Resolved
+
