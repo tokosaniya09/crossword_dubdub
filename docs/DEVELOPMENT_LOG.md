@@ -172,3 +172,13 @@
 
 ### Status
 - Phase C migration files complete. Live upgrade/downgrade tests require a dedicated PostgreSQL test database.
+
+## [2027-01-01] Phase D Review Correction: expire_on_commit=False
+- **Phase**: Phase D — Persistence Services (review correction)
+- **File**: `src/db/config.py`
+- **Function**: `_safe_session_factory()`
+- **Root cause**: Persistence services return SQLAlchemy ORM objects after `get_session()` closes the session. With SQLAlchemy's default `expire_on_commit=True`, accessing returned object attributes raised `DetachedInstanceError`.
+- **Solution**: Configured the session factory used by `get_session()` with `expire_on_commit=False`. No services or repositories rewritten.
+- **Regression tests**: Added tests in `tests/test_db_services.py` verifying returned objects from ExperimentService, SnapshotService, ArticleService, and PuzzleService remain readable after the session closes (plus CleanupService and factory-level checks).
+- **Verification**: 33 passed in `tests/test_db_services.py` against a dedicated ephemeral PostgreSQL test database with migrated schema.
+- **Status**: Resolved. Phase E not started.

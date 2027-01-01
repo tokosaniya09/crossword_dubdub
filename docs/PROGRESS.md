@@ -8,7 +8,8 @@
 - [x] Phase A: Database configuration and Neon connectivity (`src/db/config.py`, `.env.example`, `tests/test_db_connectivity.py`).
 - [x] Phase B: SQLAlchemy models and relationships.
 - [x] Phase C: Alembic migrations.
-- [ ] Phase D: Snapshot and article persistence services.
+- [x] Phase D: Persistence services under `src/db/repositories/` and `src/db/services/` (experiment, snapshot, article, puzzle, cleanup).
+- [x] Phase D review correction: `expire_on_commit=False` in `_safe_session_factory()`; regression tests for all four services pass (33 passed).
 - [ ] Phase E: Snapshot immutability and isolation.
 - [ ] Phase F: Cleanup service with dry-run support.
 - [ ] Phase G: GitHub Actions scheduled cleanup workflow.

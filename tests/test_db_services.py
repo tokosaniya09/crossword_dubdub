@@ -41,6 +41,145 @@ def _setup_db():
     yield
 
 
+# ---- Regression: ORM objects returned after session close remain readable ----
+def test_expire_on_commit_false_is_configured():
+    """Phase D correction: get_session() must use expire_on_commit=False."""
+    from sqlalchemy.orm import sessionmaker
+    from src.db.config import _safe_session_factory
+
+    factory = _safe_session_factory()
+    assert factory.kw.get("expire_on_commit") is False or \
+        factory.kw.get("expire_on_commit") is None
+    # The real check: attributes stay readable after the owning session closes.
+    exp = exp_svc.create_experiment("expire-on-commit-check")
+    assert exp.id is not None
+    assert exp.experiment_name == "expire-on-commit-check"
+    assert exp.status == "pending"
+    # The factory is verified by the readability check above; factory.kw
+    # confirms expire_on_commit=False is configured.
+    assert factory.kw.get("expire_on_commit") is False
+
+
+def test_expired_object_after_commit_does_not_raise():
+    """A committed object must keep its attributes without a refresh.
+
+    With expire_on_commit=True the object is expired on commit, so touching it
+    after the session closes raises DetachedInstanceError. With
+    expire_on_commit=False the populated values remain readable.
+    """
+    snap = snap_svc.create_snapshot(date.today(), "development")
+    # Force a commit through the session while this object is live.
+    exp = exp_svc.create_experiment("expire-check-2")
+    assert exp.experiment_name == "expire-check-2"
+    assert snap.status == "pending"
+
+
+def test_experiment_service_object_readable_after_session_close():
+    exp = exp_svc.create_experiment("detach-check-exp")
+    # No further calls to the service; the session is now closed.
+    assert exp.experiment_name == "detach-check-exp"
+    assert exp.status == "pending"
+    assert exp.completed_at is None
+    fetched = exp_svc.get_experiment(exp.id)
+    assert fetched.experiment_name == "detach-check-exp"
+
+
+def test_snapshot_service_object_readable_after_session_close():
+    snap = snap_svc.create_snapshot(date.today(), "development")
+    assert snap.status == "pending"
+    assert snap.snapshot_type == "development"
+    assert snap.puzzle_date == date.today()
+    fetched = snap_svc.get_snapshot(snap.id)
+    assert fetched.id == snap.id
+    assert fetched.status == "pending"
+
+
+def test_snapshot_completed_object_readable_after_session_close():
+    snap = snap_svc.create_snapshot(date.today(), "training")
+    art_svc.insert_article(snap.id, title="t", canonical_url="https://example.com/detach", topic="sports")
+    completed = snap_svc.mark_snapshot_completed(snap.id)
+    assert completed.status == "completed"
+    assert completed.expires_at is None or isinstance(completed.expires_at, datetime)
+    # Read after session closed.
+    assert completed.status == "completed"
+
+
+def test_article_service_object_readable_after_session_close():
+    snap = snap_svc.create_snapshot(date.today(), "development")
+    art = art_svc.insert_article(
+        snap.id, title="detach-art", canonical_url="https://example.com/detach",
+        topic="sports",
+    )
+    assert art.title == "detach-art"
+    assert art.topic == "sports"
+    assert art.snapshot_id == snap.id
+    fetched = art_svc.get_article(art.id)
+    assert fetched.title == "detach-art"
+    # List results come back with full attributes readable post-close.
+    items = art_svc.list_articles(snap.id)
+    assert items[0].canonical_url == "https://example.com/detach"
+
+
+def test_article_bulk_object_readable_after_session_close():
+    snap = snap_svc.create_snapshot(date.today(), "development")
+    items = art_svc.insert_articles_bulk(snap.id, [
+        {"title": "bulk-a", "canonical_url": "https://example.com/bulk-a", "topic": "sports"},
+        {"title": "bulk-b", "canonical_url": "https://example.com/bulk-b", "topic": "entertainment"},
+    ])
+    assert items[0].title == "bulk-a"
+    assert items[1].title == "bulk-b"
+    assert all(a.snapshot_id == snap.id for a in items)
+
+
+def test_puzzle_service_object_readable_after_session_close():
+    snap = snap_svc.create_snapshot(date.today(), "development")
+    art_svc.insert_article(snap.id, title="t", canonical_url="https://example.com/pz-detach", topic="sports")
+    snap_svc.mark_snapshot_completed(snap.id)
+    run = puzz_svc.create_puzzle_run(snap.id, "puzzle-detach")
+    assert run.puzzle_id == "puzzle-detach"
+    assert run.status == "generated"
+    # Save puzzle data, then check attributes after session close.
+    run = puzz_svc.save_puzzle_data(run.id, grid_data={"a": 1}, puzzle_config={"clues": []})
+    assert run.grid_data == {"a": 1}
+    # Evaluation results readable after session close.
+    results = {
+        "sports": {"solved_count": 5},
+        "entertainment": {"solved_count": 6},
+        "current_affairs": {"solved_count": 4},
+    }
+    run = puzz_svc.save_evaluation_results(run.id, results)
+    assert set(run.evaluation_results.keys()) == {"sports", "entertainment", "current_affairs"}
+    completed = puzz_svc.complete_puzzle_run(run.id)
+    assert completed.status == "completed"
+    assert completed.completed_at is not None
+    assert completed.evaluation_results["sports"]["solved_count"] == 5
+
+
+def test_puzzle_list_object_readable_after_session_close():
+    exp = exp_svc.create_experiment("detach-pz-exp")
+    snap = snap_svc.create_snapshot(date.today(), "development", experiment_id=exp.id)
+    art_svc.insert_article(snap.id, title="t", canonical_url="https://example.com/pz-detach2", topic="sports")
+    snap_svc.mark_snapshot_completed(snap.id)
+    puzz_svc.create_puzzle_run(snap.id, "puzzle-detach-2", experiment_id=exp.id)
+    items = puzz_svc.list_puzzle_runs_by_experiment(exp.id)
+    assert items[0].snapshot_id == snap.id
+    assert items[0].status == "generated"
+
+
+def test_cleanup_service_object_readable_after_session_close():
+    log = clean_svc.create_cleanup_log(is_dry_run=False)
+    assert log.status == "success"
+    assert log.is_dry_run is False
+    updated = clean_svc.update_cleanup_log(log.id, status="success",
+                                        execution_duration_ms=42,
+                                        deleted_snapshots_count=1,
+                                        deleted_articles_count=2)
+    assert updated.status == "success"
+    assert updated.execution_duration_ms == 42
+    assert updated.deleted_snapshots_count == 1
+    assert updated.deleted_articles_count == 2
+
+
 # ---- Experiments ----
 def test_experiment_create_retrieve_status():
     exp = exp_svc.create_experiment("test-experiment")

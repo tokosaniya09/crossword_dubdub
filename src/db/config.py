@@ -180,7 +180,12 @@ def _mask_credentials(url: str) -> str:
 
 
 def _safe_session_factory():
-    return sessionmaker(autocommit=False, autoflush=False, bind=get_engine())
+    # expire_on_commit=False: services return ORM objects after get_session()
+    # closes the session; without this, attribute access would raise
+    # DetachedInstanceError on the default expire_on_commit=True behavior.
+    return sessionmaker(
+        autocommit=False, autoflush=False, bind=get_engine(), expire_on_commit=False
+    )
 
 @contextmanager
 def get_session() -> Generator[Session, None, None]:
