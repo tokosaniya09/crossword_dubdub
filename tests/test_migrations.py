@@ -150,14 +150,55 @@ def test_idempotent_upgrade(alembic_cfg):
 
 def test_alembic_uses_explicit_url_over_database_url(monkeypatch):
     """Regression: Alembic must honor sqlalchemy.url even if DATABASE_URL points elsewhere."""
-    test_url = _require_test_db()
-    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://postgres:postgres@prod.example.com/prod")
+    import sys
+    import types
+    import importlib.util
+
+    test_url = "postgresql+psycopg://user:pass@localhost:5432/testdb"
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://postgres:postgres@prod.example.com/prod",
+    )
+
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", test_url)
-    # Offline SQL generation must succeed and target the test URL's dialect.
-    # We verify by attempting an online connection check against the resolved URL.
-    from alembic.env import _resolve_url  # noqa: WPS433
-    # Import the module-level env by loading it via alembic's machinery is not needed;
-    # instead, replicate resolution logic: explicit url wins.
-    assert cfg.get_main_option("sqlalchemy.url") == test_url
-    assert cfg.get_main_option("sqlalchemy.url") != os.environ["DATABASE_URL"]
+
+    # Stub dependencies BEFORE loading the module, so module-level imports
+    # don't try to resolve DATABASE_URL or connect to a real DB.
+    sys.modules.setdefault("src", types.ModuleType("src"))
+    sys.modules.setdefault("src.db", types.ModuleType("src.db"))
+    sys.modules.setdefault("src.db.config", types.SimpleNamespace(
+        Base=types.SimpleNamespace(metadata={}),
+        get_database_url=lambda: "postgresql+psycopg://should/not/be/used",
+    ))
+    sys.modules.setdefault("src.db.models", types.ModuleType("src.db.models"))
+
+    # Stub alembic.context before loading env.py. Offline mode avoids any
+    # connection attempt; _resolve_url() is exercised directly afterward.
+    import alembic
+
+    class _Ctx:
+        config = cfg
+        is_offline_mode = staticmethod(lambda: True)
+        def configure(self, **kwargs):
+            pass
+        def begin_transaction(self):
+            return self
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return None
+        def run_migrations(self):
+            pass
+
+    alembic.context = _Ctx()
+
+    # Load alembic/env.py the same way Alembic does
+    spec = importlib.util.spec_from_file_location("_alembic_env_under_test", "alembic/env.py")
+    env_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(env_mod)
+
+    resolved = env_mod._resolve_url()
+    assert resolved == test_url, f"expected {test_url!r}, got {resolved!r}"
+    assert resolved != os.environ["DATABASE_URL"]
+    assert "prod.example.com" not in resolved

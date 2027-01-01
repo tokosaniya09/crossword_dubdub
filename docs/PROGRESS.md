@@ -6,8 +6,8 @@
 
 ## Phase 2: Neon PostgreSQL & Persistence Layer
 - [x] Phase A: Database configuration and Neon connectivity (`src/db/config.py`, `.env.example`, `tests/test_db_connectivity.py`).
-- [ ] Phase B: SQLAlchemy models and relationships.
-- [ ] Phase C: Alembic migrations.
+- [x] Phase B: SQLAlchemy models and relationships.
+- [x] Phase C: Alembic migrations.
 - [ ] Phase D: Snapshot and article persistence services.
 - [ ] Phase E: Snapshot immutability and isolation.
 - [ ] Phase F: Cleanup service with dry-run support.
