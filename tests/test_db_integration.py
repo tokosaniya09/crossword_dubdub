@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, DBAPIError
 from sqlalchemy.orm import sessionmaker
 
@@ -34,12 +35,11 @@ from src.db.models import (
 
 from typing import Optional
 def _test_db_url() -> Optional[str]:
-    url = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
-    if os.getenv("RUN_REAL_DB_TESTS") != "1" and not os.getenv("TEST_DATABASE_URL"):
-        return None
-    if not url:
-        return None
-    return url
+    """Require TEST_DATABASE_URL explicitly.
+
+    No fallback to DATABASE_URL, even when RUN_REAL_DB_TESTS=1.
+    """
+    return os.getenv("TEST_DATABASE_URL")
 
 
 def _require_test_db():

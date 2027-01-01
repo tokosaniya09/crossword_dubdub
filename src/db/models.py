@@ -45,11 +45,13 @@ class ExperimentRun(Base):
         CheckConstraint("status IN ('pending','running','completed','failed')", name="ck_experiment_status"),
     )
 
+    # Experiment deletion must NOT cascade to snapshots/puzzle runs (FK ON DELETE SET NULL).
+    # ORM deletion preserves child rows and nulls their experiment_id.
     news_snapshots: Mapped[List["NewsSnapshot"]] = relationship(
-        "NewsSnapshot", back_populates="experiment", cascade="all, delete-orphan", passive_deletes=False
+        "NewsSnapshot", back_populates="experiment", cascade="save-update, merge", passive_deletes=True
     )
     puzzle_runs: Mapped[List["PuzzleRun"]] = relationship(
-        "PuzzleRun", back_populates="experiment", cascade="all, delete-orphan", passive_deletes=False
+        "PuzzleRun", back_populates="experiment", cascade="save-update, merge", passive_deletes=True
     )
 
 

@@ -140,3 +140,19 @@
 
 ### Status
 - Phase B models complete. Awaiting review.
+
+## [2027-01-01] Phase B Corrections
+
+### ExperimentRun cascade fix
+- **Root cause**: cascade="all, delete-orphan" conflicted with FK ON DELETE SET NULL.
+- **Solution**: Changed to cascade="save-update, merge" with passive_deletes=True. Deleting an experiment preserves snapshots/puzzle runs and nulls experiment_id.
+
+### Player results storage
+- Kept in JSONB (evaluation_results). Exactly three persona results required before marking puzzle completed. Documented in DATABASE_DESIGN.md.
+
+### Integration test safety
+- TEST_DATABASE_URL required; no fallback to DATABASE_URL even with RUN_REAL_DB_TESTS=1.
+- Production DB guard: database name containing "prod" is skipped; ALLOW_PRODUCTION_DB=1 hard-fails.
+
+### Status
+- Phase B corrections complete. Tests: 23 passed, 14 skipped.
