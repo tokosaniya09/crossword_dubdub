@@ -45,12 +45,13 @@ def _migrate_and_verify_triggers():
         assert count >= 2, "Expected immutability triggers to exist"
 
 
-def _make_snapshot(session, puzzle_date, status="pending", experiment_id=None, round_number=None):
+def _make_snapshot(session, puzzle_date, status="pending", experiment_id=None,
+                   round_number=None, snapshot_type="development"):
     snap_id = uuid.uuid4()
     session.execute(text("""
         INSERT INTO news_snapshots (id, puzzle_date, snapshot_type, status, experiment_id, round_number)
-        VALUES (:id, :date, 'development', :status, :exp, :round)
-    """), {"id": snap_id, "date": puzzle_date, "status": status,
+        VALUES (:id, :date, :type, :status, :exp, :round)
+    """), {"id": snap_id, "date": puzzle_date, "type": snapshot_type, "status": status,
            "exp": experiment_id, "round": round_number})
     session.flush()
     return snap_id
@@ -191,6 +192,88 @@ def test_completed_snapshot_article_delete_rejected_via_sql():
         _make_article(session, snap_id, "https://example.com/blk2")
         session.execute(text("UPDATE news_snapshots SET status = 'completed' WHERE id = :id"), {"id": snap_id})
         session.flush()
+        # Setting cleanup authorized does not bypass article immutability.
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
+        with pytest.raises(Exception):
+            session.execute(text("DELETE FROM articles WHERE id = (SELECT id FROM articles WHERE snapshot_id = :id)"), {"id": snap_id})
+        session.rollback()
+
+
+def test_article_cannot_move_out_of_completed_snapshot():
+    """An article must not be moved from a completed snapshot into a pending one."""
+    with get_session() as session:
+        snap_completed = _make_snapshot(session, date.today(), status="pending")
+        art_id = _make_article(session, snap_completed, "https://example.com/move")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed' WHERE id = :id"), {"id": snap_completed})
+        session.flush()
+        snap_pending = _make_snapshot(session, date.today(), status="pending")
+        with pytest.raises(Exception):
+            session.execute(text("UPDATE articles SET snapshot_id = :new WHERE id = :art"), {"new": snap_pending, "art": art_id})
+        session.rollback()
+
+
+def test_authorized_deletion_of_expired_development_snapshot():
+    """Authorized cleanup may delete an expired development snapshot."""
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="completed")
+        # Make it an expired development snapshot
+        session.execute(text("UPDATE news_snapshots SET snapshot_type = 'development', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
+        session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        row = session.execute(text("SELECT count(*) FROM news_snapshots WHERE id = :id"), {"id": snap_id}).scalar()
+        assert row == 0
+        session.rollback()
+
+
+def test_reject_deletion_training_snapshot():
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="completed", snapshot_type="training")
+        session.execute(text("UPDATE news_snapshots SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        # expires_at is immutable on completed snapshot -> blocked by trigger (also confirms protection)
+        session.rollback()
+        snap_id = _make_snapshot(session, date.today(), status="pending", snapshot_type="training")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("UPDATE news_snapshots SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
+        with pytest.raises(Exception):
+            session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
+        session.rollback()
+
+
+def test_reject_deletion_evaluation_snapshot():
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="pending", snapshot_type="evaluation")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("UPDATE news_snapshots SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
+        with pytest.raises(Exception):
+            session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
+        session.rollback()
+
+
+def test_reject_deletion_unauthorized():
+    """Ordinary (non-cleanup) delete is rejected even for eligible snapshots."""
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="completed")
+        session.execute(text("UPDATE news_snapshots SET snapshot_type = 'development', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        with pytest.raises(Exception):
+            session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
+        session.rollback()
+
+
+def test_reject_deletion_not_expired():
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="completed")
+        session.execute(text("UPDATE news_snapshots SET snapshot_type = 'development', expires_at = NOW() + INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
         with pytest.raises(Exception):
             session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
         session.rollback()

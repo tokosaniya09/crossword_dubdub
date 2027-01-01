@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from src.db.config import get_session, reset_config
@@ -404,7 +405,12 @@ def test_active_puzzle_run_protects_snapshot_from_deletion():
     snap_svc.mark_snapshot_completed(snap.id)
     puzz_svc.create_puzzle_run(snap.id, "puzzle-protect", experiment_id=exp.id)
     # Attempt direct snapshot deletion via the session: RESTRICT must fire.
+    # Set cleanup-authorized and mark expired so the trigger passes through
+    # to the puzzle_runs FK ON DELETE RESTRICT.
     with get_session() as session:
+        session.execute(text("UPDATE news_snapshots SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap.id})
+        session.flush()
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
         snap_row = session.get(NewsSnapshot, snap.id)
         session.delete(snap_row)
         with pytest.raises(IntegrityError):

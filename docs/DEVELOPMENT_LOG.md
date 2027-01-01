@@ -203,3 +203,13 @@
 - **Tests**: `tests/test_snapshot_immutability.py` (12 raw-SQL trigger tests) and Phase E tests in `tests/test_db_services.py` covering all completion criteria.
 - **Verification**: 55 passed (43 in test_db_services.py + 12 in test_snapshot_immutability.py) against a dedicated ephemeral PostgreSQL test database with migrated schema.
 - **Status**: Resolved. Phase F not started.
+
+## [2027-01-01] Phase E Review Correction: snapshot deletion policy + article move protection
+- **Phase**: Phase E — Snapshot Immutability and Isolation (review correction)
+- **Migration**: `alembic/versions/0002_snapshot_immutability.py`
+- **Changes**:
+  - Replaced blanket completed-snapshot deletion block with `restrict_snapshot_deletion()` trigger gated on `app.cleanup_authorized` GUC. Only expired development snapshots deletable by authorized cleanup; training/evaluation snapshots and puzzle-run-referenced snapshots rejected.
+  - Updated article trigger to also protect `OLD.snapshot_id`: an article cannot be moved into or out of a completed snapshot.
+- **Tests**: Added authorized-deletion, training/evaluation rejection, unauthorized rejection, not-expired rejection, puzzle-run protection, and article-move rejection tests.
+- **Verification**: 61 passed against dedicated ephemeral PostgreSQL test database.
+- **Status**: Resolved. Phase F not started.
