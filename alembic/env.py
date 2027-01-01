@@ -21,10 +21,17 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+def _resolve_url() -> str:
+    """Prefer an explicitly supplied Alembic sqlalchemy.url; fall back to app config."""
+    url = config.get_main_option("sqlalchemy.url")
+    if url:
+        return url
+    return get_database_url()
+
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = get_database_url()
+    url = _resolve_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -38,7 +45,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    url = get_database_url()
+    url = _resolve_url()
     connectable = create_engine(url, poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
