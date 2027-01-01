@@ -1,0 +1,45 @@
+# Development Log
+
+## [2027-01-01] Crossword Engine Comprehensive Hardening
+
+### Issue 1: Global search budget across combinations
+- **Date**: 2027-01-01
+- **Phase**: Crossword Engine Hardening
+- **File**: `src/crossword_engine.py`
+- **Function**: `solve`, `_backtrack`
+- **Root cause**: `max_attempts` counter was reset or checked per combination, allowing `itertools.combinations` to test numerous candidate sets even after the global search budget was exhausted.
+- **Solution**: Shared `self.attempts` globally across all combination iterations in `solve()`. Checked `if self.attempts >= max_attempts:` before exploring new combinations and during backtracking.
+- **Verification**: `test_max_attempts_budget_global` passes.
+- **Status**: Resolved
+
+### Issue 2: Explicit Input Word Validation & Normalization
+- **Date**: 2027-01-01
+- **Phase**: Crossword Engine Hardening
+- **File**: `src/crossword_engine.py`
+- **Function**: `normalize_word`
+- **Root cause**: Input words were previously cleaned ad-hoc without uniform length, type, or character validation rules.
+- **Solution**: Implemented `normalize_word()` enforcing uppercase English letters `[A-Z]` only, stripping whitespace, and enforcing bounds `min_word_len <= len(word) <= size`.
+- **Verification**: `test_word_normalization_and_validation` passes.
+- **Status**: Resolved
+
+### Issue 3: `can_place()` validation for unsupported directions and coordinates
+- **Date**: 2027-01-01
+- **Phase**: Crossword Engine Hardening
+- **File**: `src/crossword_engine.py`
+- **Function**: `can_place`
+- **Root cause**: Invalid directions (e.g. `"diagonal"`) or negative/out-of-bounds start coordinates were not explicitly rejected at the top of `can_place()`.
+- **Solution**: Added explicit checks for direction in `("across", "down")`, coordinate bounds (`0 <= r < size`, `0 <= c < size`), and word length bounds.
+- **Verification**: `test_can_place_invalid_direction_and_coordinates` passes.
+- **Status**: Resolved
+
+### Issue 4: Strengthened Final Grid Validation (`validate_grid()`)
+- **Date**: 2027-01-01
+- **Phase**: Crossword Engine Hardening
+- **File**: `src/crossword_engine.py`
+- **Function**: `validate_grid`
+- **Root cause**: Final puzzle grids were only partially checked after solving.
+- **Solution**: Implemented comprehensive `validate_grid()` method verifying: exact word count (`word_count`), distinct words, exact grid-to-entry character matching, intersection validity, connectivity, and absence of unintended word runs or stray fragments.
+- **Verification**: `test_tampered_grid_detected` and `test_eight_words_integration_placement` pass.
+- **Status**: Resolved
+
+---

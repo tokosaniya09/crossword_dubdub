@@ -9,8 +9,6 @@ __pycache__/
 .env
 .env.local
 
-# Documentation and Logs
-docs/DEVELOPMENT_LOG.md
-# Keep the logs themselves but maybe ignore temporary editor files
+# Temporary files
 *.swp
 .DS_Store

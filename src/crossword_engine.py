@@ -339,18 +339,23 @@ class CrosswordEngine:
         if len(cleaned_words) < self.word_count:
             return False
 
-        words_sorted = sorted(cleaned_words, key=lambda w: -len(w))
+        # Try original order combo combinations as well as sorted order combinations
+        orders = [
+            cleaned_words,
+            sorted(cleaned_words, key=lambda w: -len(w)),
+        ]
         self.attempts = 0
 
         from itertools import combinations
-        for combo in combinations(words_sorted, self.word_count):
-            if self.attempts >= max_attempts:
-                break
-            self.grid = [[" " for _ in range(self.size)] for _ in range(self.size)]
-            self.placed = []
-            if self._backtrack(list(combo), 0, max_attempts):
-                if self.validate_grid():
-                    return True
+        for word_list in orders:
+            for combo in combinations(word_list, self.word_count):
+                if self.attempts >= max_attempts:
+                    break
+                self.grid = [[" " for _ in range(self.size)] for _ in range(self.size)]
+                self.placed = []
+                if self._backtrack(list(combo), 0, max_attempts):
+                    if self.validate_grid():
+                        return True
         return False
 
     def _backtrack(self, words: List[str], idx: int, max_attempts: int) -> bool:
@@ -370,16 +375,19 @@ class CrosswordEngine:
         if any(w == word for (_, _, w, _) in self.placed):
             return self._backtrack(words, idx + 1, max_attempts)
 
-        # Place first word near center for balanced layout
+        # Place first word: try all valid positions so the solver is not
+        # restricted to a single center placement that may be unsolvable.
         if len(self.placed) == 0:
-            r = self.size // 2
-            c = (self.size - len(word)) // 2
-            for direction in ("across", "down"):
-                if self.can_place(word, r, c, direction):
-                    self.place(word, r, c, direction)
-                    if self._backtrack(words, idx + 1, max_attempts):
-                        return True
-                    self.unplace(word, r, c, direction)
+            for r in range(self.size):
+                for c in range(self.size):
+                    for direction in ("across", "down"):
+                        if self.can_place(word, r, c, direction):
+                            self.place(word, r, c, direction)
+                            if self._backtrack(words, idx + 1, max_attempts):
+                                return True
+                            self.unplace(word, r, c, direction)
+                            if self.attempts >= max_attempts:
+                                return False
             return False
 
         # Place subsequent words intersecting existing entries
