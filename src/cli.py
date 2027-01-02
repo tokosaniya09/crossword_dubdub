@@ -19,6 +19,11 @@ def main(argv=None) -> int:
     gen.add_argument("--snapshot-id", required=True)
     gen.add_argument("--model", default=None)
 
+    train = sub.add_parser("train", help="Run 5-round training experiment")
+    train.add_argument("--start-date", required=True, help="YYYY-MM-DD")
+    train.add_argument("--rounds", type=int, default=5)
+    train.add_argument("--model", default=None)
+
     args = parser.parse_args(argv)
 
     if args.cmd == "ingest":
@@ -36,6 +41,17 @@ def main(argv=None) -> int:
             return 1
         print(f"Puzzle ID: {result['puzzle_id']}")
         print(f"Run ID: {result['run_id']}")
+        return 0
+
+    if args.cmd == "train":
+        from datetime import date
+        from .orchestrator import TrainingOrchestrator
+        start = date.fromisoformat(args.start_date)
+        orch = TrainingOrchestrator(start, rounds=args.rounds, model=args.model)
+        log = orch.run_training_experiment(search_tool_fn=None)
+        print("Training complete:")
+        for entry in log:
+            print(entry)
         return 0
 
     return 0
