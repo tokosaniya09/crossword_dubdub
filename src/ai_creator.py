@@ -60,12 +60,20 @@ def _leaks_answer(clue: str, answer: str) -> bool:
 
 
 class AICreator:
-    def __init__(self, model: Optional[str] = None, creator_version: str = "v1"):
+    def __init__(self, model: Optional[str] = None, creator_version: str = "v1", strategy: Optional[dict] = None):
         self.model = model or os.getenv("LLM_MODEL")
         if not self.model:
             raise ValueError("LLM_MODEL environment variable must be set to a free-tier model (e.g. gemini/gemini-1.5-flash)")
         self.creator_version = creator_version
+        self.strategy = strategy or {}
         logger.info(f"AICreator using model: {self.model}")
+
+    def _strategy_suffix(self) -> str:
+        try:
+            from .learning import strategy_prompt_suffix
+            return strategy_prompt_suffix(self.strategy)
+        except Exception:
+            return ""
 
     def _validate_candidate(self, c: Candidate, article_id) -> Optional[dict]:
         word = c.word.strip().upper()
@@ -118,8 +126,9 @@ class AICreator:
                 "extract up to 3 crossword-appropriate words per article (3-9 uppercase letters). "
                 "For each word provide a clue that does NOT reveal the answer directly, and "
                 "a verbatim evidence quote from that article's text (at least 40 characters). "
-                "Return JSON matching the schema.\n\n"
+                "Return JSON matching the schema with fields: word, clue, evidence, article_id.\n\n"
                 + "\n\n---\n\n".join(article_blocks)
+                + self._strategy_suffix()
             )
 
             try:

@@ -11,6 +11,7 @@ from .crossword_engine import CrosswordEngine
 from .ai_creator import AICreator
 from .player_personas import PersonaPlayer
 from .evaluator import CrosswordEvaluator
+from .learning import analyze_round, update_strategy, strategy_prompt_suffix
 from .db.services import experiment_service, puzzle_service, snapshot_service, article_service
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ class TrainingOrchestrator:
         self.model = model
         self.ingestor = NewsIngestor()
         self.evaluator = CrosswordEvaluator()
-        self.creator = AICreator(model=model)
+        self.creator = AICreator(model=model, strategy={})
         self.personas = {
             "sports": PersonaPlayer("sports", model=model),
             "entertainment": PersonaPlayer("entertainment", model=model),
@@ -85,15 +86,27 @@ class TrainingOrchestrator:
                     "evaluation": eval_results,
                 })
 
-                # 5. Update learning state
+                # 5. Analyze feedback and update strategy
+                feedback = analyze_round(eval_results, entries)
+                prev_strategy = self.creator.strategy
+                new_strategy = update_strategy(prev_strategy, feedback)
                 self.learning_state[f"round_{r}"] = {
+                    "feedback": feedback,
+                    "previous_strategy": prev_strategy,
+                    "updated_strategy": new_strategy,
+                    "reason": new_strategy.get("reason", ""),
                     "solved_counts": {p: len(v) for p, v in persona_results.items()},
                     "penalties": {p: eval_results[p]["distance_penalty"] for p in eval_results},
                 }
+                self.creator.strategy = new_strategy
+                experiment_service.save_learning_state(experiment_id, self.learning_state)
 
             except Exception as e:
                 logger.error(f"Round {r} failed: {e}")
                 improvement_log.append({"round": r, "error": str(e)})
+                # do not mark completed on failure
+                experiment_service.mark_failed(experiment_id)
+                return improvement_log
 
             current_date = current_date + timedelta(days=1)
 

@@ -38,3 +38,13 @@ def mark_completed(experiment_id):
 def mark_failed(experiment_id):
     with get_session() as session:
         return repo.mark_failed(session, experiment_id)
+
+
+def save_learning_state(experiment_id, learning_state: dict):
+    with get_session() as session:
+        experiment = repo.get_by_id(session, experiment_id)
+        if experiment is None:
+            return None
+        experiment.learning_state = learning_state
+        session.flush()
+        return experiment
