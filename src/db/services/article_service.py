@@ -78,7 +78,14 @@ def insert_articles_bulk(snapshot_id, articles: Iterable[dict]) -> List[Article]
                                 articles=list(articles))
 
 
+import uuid as _uuid
+
 def get_article(article_id) -> Optional[Article]:
+    if isinstance(article_id, str):
+        try:
+            article_id = _uuid.UUID(article_id)
+        except (ValueError, AttributeError):
+            return None
     with get_session() as session:
         return repo.get_by_id(session, article_id)
 

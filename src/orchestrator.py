@@ -13,7 +13,7 @@ from .player_personas import PersonaPlayer
 from .evaluator import CrosswordEvaluator
 from .learning import analyze_round, update_strategy, strategy_prompt_suffix, log_improvement
 from .db.services import experiment_service, puzzle_service, snapshot_service, article_service
-from .export_puzzle import export_puzzle_run, export_all_final_puzzles
+from .export_puzzle import export_puzzle_run, export_all_final_puzzles, grid_word_ids
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ class TrainingOrchestrator:
                 if result is None:
                     raise RuntimeError("Failed to construct puzzle")
                 run_id = result["run_id"]
-                grid_data = result["grid_data"]
+                grid_data = dict(result["grid_data"])
                 entries = grid_data["entries"]
 
                 # 3. Run all three personas independently - record ALL attempts
@@ -78,8 +78,8 @@ class TrainingOrchestrator:
                         guess = player.solve_clue(clue, length, context_articles, crossing)
                         is_correct = guess == word
                         player.record_outcome(is_correct, word)
-                        word_idx = next(i for i, e in enumerate(entries) if e["word"] == word)
-                        word_id = f"{word_idx+1}{entry['direction'][0].upper()}"
+                        wids = grid_word_ids(grid_data["grid"])
+                        word_id = wids.get(word, "")
                         persona_attempts[persona_name].append({
                             "word": word_id,
                             "guess": guess if guess else ""
@@ -159,7 +159,7 @@ class TrainingOrchestrator:
                 if result is None:
                     raise RuntimeError("Failed to construct puzzle")
                 run_id = result["run_id"]
-                grid_data = result["grid_data"]
+                grid_data = dict(result["grid_data"])
                 entries = grid_data["entries"]
 
                 persona_results = {p: [] for p in self.personas}
@@ -176,14 +176,15 @@ class TrainingOrchestrator:
                         guess = player.solve_clue(entry["clue"], len(word), articles, crossing)
                         is_correct = guess == word
                         player.record_outcome(is_correct, word)
-                        word_idx = next(i for i, e in enumerate(entries) if e["word"] == word)
-                        word_id = f"{word_idx+1}{entry['direction'][0].upper()}"
+                        wids = grid_word_ids(grid_data["grid"])
+                        word_id = wids.get(word, "")
                         persona_attempts[persona_name].append({"word": word_id, "guess": guess if guess else ""})
                         if is_correct:
                             persona_results[persona_name].append(word)
 
                 self.evaluator.evaluate_and_persist_run(run_id, persona_results, len(entries))
                 out_path = f"{output_dir}/final-{idx}.json"
+                grid_data["puzzle_id"] = f"final-{idx}"
                 if export_puzzle_run(run_id, out_path, persona_attempts=persona_attempts):
                     exported.append(out_path)
             except Exception as e:

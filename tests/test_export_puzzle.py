@@ -151,7 +151,15 @@ def test_export_writes_passing_json_and_real_sources(tmp_path):
         snapshot = _Snap()
 
     path = tmp_path / "puzzle.json"
-    with patch("src.export_puzzle.puzzle_service.get_puzzle_run", return_value=FakeRun()):
+    # Provide a real article lookup by patching article_service.get_article.
+    def fake_get(article_id):
+        a = FakeArticle("x", "other")
+        a.title = f"Real article about {article_id}"
+        a.canonical_url = f"https://example.com/news/{article_id}"
+        a.publication_datetime = __import__("datetime").datetime(2026, 12, 30, 9, 0, 0)
+        a.topic = "other"
+        return a
+    with patch("src.export_puzzle.puzzle_service.get_puzzle_run", return_value=FakeRun()),          patch("src.db.services.article_service.get_article", side_effect=fake_get):
         assert export_puzzle_run(FakeRun.id, str(path)) is True
 
     out = json.loads(path.read_text())

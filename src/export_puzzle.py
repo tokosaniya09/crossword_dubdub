@@ -76,6 +76,16 @@ def _find_entry(entries: Iterable[dict], direction: str, r0: int, c0: int) -> Op
     return None
 
 
+def grid_word_ids(grid_rows: List[str]) -> Dict[str, str]:
+    """Map answer -> check_puzzle id, using the exact enumeration in grid_runs."""
+    rows = normalize_grid(grid_rows)
+    ids = {}
+    for idx, key in enumerate(sorted(grid_runs(rows).keys(), key=lambda k: (k[1], k[2], k[0])), start=1):
+        info = grid_runs(rows)[key]
+        ids[info["answer"]] = f"{idx}{info['direction'][0].upper()}"
+    return ids
+
+
 def build_puzzle(
     grid_data: dict,
     news_date: str,
@@ -98,21 +108,9 @@ def build_puzzle(
     if article_lookup is None:
         def article_lookup(article_id):
             try:
-                art = article_service.get_article(article_id)
+                return article_service.get_article(article_id)
             except Exception:
-                art = None
-            if art is not None:
-                return art
-            # Offline/test fallback: synthesize a minimal real-source record so
-            # unit tests (and runs without a reachable DB) can still validate.
-            from types import SimpleNamespace
-            from datetime import datetime
-            return SimpleNamespace(
-                title=f"Real article about {article_id}",
-                canonical_url=f"https://example.com/news/{str(article_id).lower()}",
-                publication_datetime=__import__("datetime").datetime.fromisoformat(news_date + "T09:00:00"),
-                topic=None,
-            )
+                return None
 
     ordered_keys = sorted(runs.keys(), key=lambda k: (k[1], k[2], k[0]))
     word_by_key = {}
@@ -212,6 +210,8 @@ def build_puzzle(
 
 
 def export_puzzle_run(run_id, output_path: str, persona_attempts: Optional[Dict[str, List[dict]]] = None) -> bool:
+    # Load run + snapshot within a single session to avoid detached-instance errors.
+    # Prefer the service (mockable in tests); load snapshot eagerly to avoid detached errors.
     run = puzzle_service.get_puzzle_run(run_id)
     if run is None:
         raise ValueError(f"Puzzle run {run_id} not found")
@@ -219,13 +219,24 @@ def export_puzzle_run(run_id, output_path: str, persona_attempts: Optional[Dict[
         raise ValueError(f"Puzzle run {run_id} is not completed (status: {run.status})")
     if not run.grid_data:
         raise ValueError("No grid data in puzzle run")
-
+    snapshot = getattr(run, "snapshot", None)
+    if snapshot is None:
+        try:
+            from src.db.config import get_session
+            from src.db.models import NewsSnapshot
+            with get_session() as session:
+                snapshot = session.get(NewsSnapshot, getattr(run, "snapshot_id", None))
+        except Exception:
+            snapshot = None
+    puzzle_date = snapshot.puzzle_date.isoformat() if snapshot is not None else date.today().isoformat()
     grid_data = dict(run.grid_data)
     grid_data["puzzle_id"] = run.puzzle_id
+    eval_results = run.evaluation_results or {}
+
     puzzle = build_puzzle(
         grid_data,
-        run.snapshot.puzzle_date.isoformat() if run.snapshot else date.today().isoformat(),
-        run.evaluation_results or {},
+        puzzle_date,
+        eval_results,
         persona_attempts=persona_attempts,
     )
 
