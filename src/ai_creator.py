@@ -28,10 +28,23 @@ class Candidate(BaseModel):
     word: str
     clue: str
     evidence: str
+    article_id: str
 
 
 class CandidateResponse(BaseModel):
     candidates: List[Candidate] = Field(default_factory=list)
+
+
+class NoCandidatesError(ValueError):
+    """Raised when the LLM returns no valid candidates."""
+
+
+def _normalize_article_id(value: str) -> Optional[str]:
+    """Return a canonical uuid string, or None if not a valid UUID."""
+    try:
+        return str(uuid.UUID(str(value)))
+    except (ValueError, TypeError, AttributeError):
+        return None
 
 
 def _leaks_answer(clue: str, answer: str) -> bool:
@@ -48,7 +61,9 @@ def _leaks_answer(clue: str, answer: str) -> bool:
 
 class AICreator:
     def __init__(self, model: Optional[str] = None, creator_version: str = "v1"):
-        self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-1.5-flash")
+        self.model = model or os.getenv("LLM_MODEL")
+        if not self.model:
+            raise ValueError("LLM_MODEL environment variable must be set to a free-tier model (e.g. gemini/gemini-1.5-flash)")
         self.creator_version = creator_version
         logger.info(f"AICreator using model: {self.model}")
 
@@ -62,16 +77,31 @@ class AICreator:
             return None
         if _leaks_answer(c.clue, word):
             return None
+        # Require a valid UUID source article; never default to an arbitrary article.
+        # The candidate's own article_id must also be a valid UUID matching the expected.
+        normalized_candidate_article_id = _normalize_article_id(c.article_id)
+        normalized_article_id = _normalize_article_id(article_id)
+        if normalized_candidate_article_id is None or normalized_article_id is None:
+            logger.warning(f"Rejecting candidate '{word}' with invalid article_id: {c.article_id!r}")
+            return None
+        if normalized_candidate_article_id != normalized_article_id:
+            logger.warning(f"Rejecting candidate '{word}' with mismatched article_id: {c.article_id!r} != {article_id!r}")
+            return None
         return {
             "word": word,
             "clue": c.clue.strip(),
             "evidence": c.evidence.strip(),
-            "article_id": str(article_id),
+            "article_id": normalized_candidate_article_id,
         }
 
     def generate_candidates(self, snapshot_id) -> List[dict]:
         articles = article_service.list_articles(snapshot_id)
+        if not articles:
+            raise NoCandidatesError(f"No articles found for snapshot {snapshot_id}")
         all_candidates: List[dict] = []
+
+        # Map every valid UUID article ID to the set of article contents for evidence verification.
+        valid_ids = {str(a.id): a for a in articles if _normalize_article_id(a.id) is not None}
 
         # Batch articles into a single LLM call to reduce quota usage.
         batch_size = 4
@@ -87,7 +117,8 @@ class AICreator:
                 "You are a crossword puzzle assistant. From the following news articles, "
                 "extract up to 3 crossword-appropriate words per article (3-9 uppercase letters). "
                 "For each word provide a clue that does NOT reveal the answer directly, and "
-                "evidence (a short quote) supporting it. Return JSON matching the schema.\n\n"
+                "a verbatim evidence quote from that article's text (at least 40 characters). "
+                "Return JSON matching the schema.\n\n"
                 + "\n\n---\n\n".join(article_blocks)
             )
 
@@ -104,19 +135,24 @@ class AICreator:
                 logger.error(f"LLM candidate extraction failed for batch: {e}")
                 continue
 
-            # Map candidates back to article ids heuristically: re-ask per article not possible;
-            # We preserve article_id by attempting to match evidence to article content.
             for cand in parsed.candidates:
-                # assign to the article whose content contains evidence substring
-                matched_article = None
-                for a in batch:
-                    content = (a.extracted_content or a.title or "").lower()
-                    if cand.evidence and cand.evidence.lower()[:40] in content:
-                        matched_article = a
-                        break
-                if matched_article is None and batch:
-                    matched_article = batch[0]
-                validated = self._validate_candidate(cand, matched_article.id)
+                # Reject candidates whose source article is not part of this snapshot.
+                normalized_article_id = _normalize_article_id(cand.article_id)
+                if normalized_article_id not in valid_ids:
+                    logger.warning(f"Rejecting candidate '{cand.word}' with unverifiable article_id: {cand.article_id!r}")
+                    continue
+
+                matched_article = valid_ids[normalized_article_id]
+                content = (matched_article.extracted_content or matched_article.title or "").lower()
+                evidence_lower = cand.evidence.strip().lower()
+                if len(evidence_lower) < 40:
+                    logger.warning(f"Rejecting candidate '{cand.word}': evidence too short ({len(evidence_lower)} chars)")
+                    continue
+                if evidence_lower not in content:
+                    logger.warning(f"Rejecting candidate '{cand.word}': evidence not verifiable in source article")
+                    continue
+
+                validated = self._validate_candidate(cand, normalized_article_id)
                 if validated:
                     all_candidates.append(validated)
 
@@ -155,6 +191,7 @@ class AICreator:
                 "start_col": e["col"],
                 "direction": e["direction"],
                 "clue": cmeta.get("clue", ""),
+                "evidence": cmeta.get("evidence", ""),
                 "article_id": cmeta.get("article_id"),
             })
 

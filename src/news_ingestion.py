@@ -119,23 +119,23 @@ class NewsIngestor:
                     seen_urls.add(url)
 
                     content = self.extract_full_content(url)
-            if content:
-                extraction_status = "success"
-                final_content = content
-            else:
-                extraction_status = "failed"
-                final_content = f"[PARTIAL] {res.get('description', '')}"
+                    if content:
+                        extraction_status = "success"
+                        final_content = content
+                    else:
+                        extraction_status = "failed"
+                        final_content = f"[PARTIAL] {res.get('description', '')}"
 
-            article_service.insert_article_or_duplicate(
-                snapshot_id=snapshot_id,
-                title=res.get("title", "No Title"),
-                canonical_url=url,
-                topic=target_topic,
-                source_name=res.get("source", {}).get("name", "Unknown"),
-                publication_datetime=datetime.combine(news_date, datetime.min.time()),
-                extracted_content=final_content,
-                extraction_status=extraction_status,
-            )
+                    article_service.insert_article_or_duplicate(
+                        snapshot_id=snapshot_id,
+                        title=res.get("title", "No Title"),
+                        canonical_url=url,
+                        topic=target_topic,
+                        source_name=res.get("source", {}).get("name", "Unknown"),
+                        publication_datetime=datetime.combine(news_date, datetime.min.time()),
+                        extracted_content=final_content,
+                        extraction_status=extraction_status,
+                    )
 
             snapshot_service.mark_snapshot_completed(snapshot_id, expected_articles=1)
             logger.info(f"Snapshot {snapshot_id} completed successfully.")
