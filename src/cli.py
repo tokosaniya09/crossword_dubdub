@@ -24,6 +24,10 @@ def main(argv=None) -> int:
     train.add_argument("--rounds", type=int, default=5)
     train.add_argument("--model", default=None)
 
+    final = sub.add_parser("final", help="Generate 3 final puzzles from a completed experiment")
+    final.add_argument("--experiment-id", required=True, help="Experiment UUID")
+    final.add_argument("--output-dir", default="final_puzzles", help="Output directory")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "ingest":
@@ -52,6 +56,18 @@ def main(argv=None) -> int:
         print("Training complete:")
         for entry in log:
             print(entry)
+        return 0
+
+    if args.cmd == "final":
+        import uuid
+        from .orchestrator import TrainingOrchestrator
+        exp_id = uuid.UUID(args.experiment_id)
+        # Create a dummy orchestrator to access generate_final_puzzles
+        orch = TrainingOrchestrator(date.today(), rounds=0, model=None)
+        exported = orch.generate_final_puzzles(exp_id, args.output_dir)
+        print(f"Exported {len(exported)} final puzzles to {args.output_dir}:")
+        for p in exported:
+            print(f"  {p}")
         return 0
 
     return 0

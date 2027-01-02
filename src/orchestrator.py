@@ -3,7 +3,7 @@ Orchestrator for the 5-round training and improvement loop.
 """
 import logging
 from datetime import date, timedelta
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Any
 
 from .news_models import NewsSnapshot, Article
 from .news_ingestion import NewsIngestor
@@ -11,8 +11,9 @@ from .crossword_engine import CrosswordEngine
 from .ai_creator import AICreator
 from .player_personas import PersonaPlayer
 from .evaluator import CrosswordEvaluator
-from .learning import analyze_round, update_strategy, strategy_prompt_suffix
+from .learning import analyze_round, update_strategy, strategy_prompt_suffix, log_improvement
 from .db.services import experiment_service, puzzle_service, snapshot_service, article_service
+from .export_puzzle import export_puzzle_run, export_all_final_puzzles
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,9 @@ class TrainingOrchestrator:
                 grid_data = result["grid_data"]
                 entries = grid_data["entries"]
 
-                # 3. Run all three personas independently
+                # 3. Run all three personas independently - record ALL attempts
                 persona_results: Dict[str, List[str]] = {p: [] for p in self.personas}
+                persona_attempts: Dict[str, List[Dict]] = {p: [] for p in self.personas}
                 for persona_name, player in self.personas.items():
                     player.consecutive_misses = 0
                     player.solved_words = []
@@ -73,33 +75,50 @@ class TrainingOrchestrator:
                         guess = player.solve_clue(clue, length, context_articles, crossing)
                         is_correct = guess == word
                         player.record_outcome(is_correct, word)
+                        # Record attempt with word_id
+                        word_idx = next(i for i, e in enumerate(entries) if e["word"] == word)
+                        word_id = f"{word_idx+1}{entry['direction'][0].upper()}"
+                        persona_attempts[persona_name].append({
+                            "word": word_id,
+                            "guess": guess if guess else ""
+                        })
                         if is_correct:
                             persona_results[persona_name].append(word)
 
                 # 4. Evaluate and persist
                 eval_results = self.evaluator.evaluate_and_persist_run(run_id, persona_results, len(entries))
+
+                # 5. Analyze feedback and update strategy with per-persona counts
+                feedback = analyze_round(eval_results, entries)
+                prev_strategy = self.creator.strategy
+                solved_counts = {p: len(v) for p, v in persona_results.items()}
+                penalties = {p: eval_results[p]["distance_penalty"] for p in eval_results}
+                new_strategy = update_strategy(prev_strategy, feedback, solved_counts)
+
+                # Log improvement
+                log_improvement(r, feedback, new_strategy, solved_counts, penalties)
+
+                self.learning_state[f"round_{r}"] = {
+                    "feedback": feedback,
+                    "previous_strategy": prev_strategy,
+                    "updated_strategy": new_strategy,
+                    "reason": new_strategy.get("reason", ""),
+                    "solved_counts": solved_counts,
+                    "penalties": penalties,
+                }
+                self.creator.strategy = new_strategy
+                experiment_service.save_learning_state(experiment_id, self.learning_state)
+
                 improvement_log.append({
                     "round": r,
                     "date": current_date.isoformat(),
                     "snapshot_id": str(snapshot_id),
                     "run_id": str(run_id),
                     "evaluation": eval_results,
+                    "solved_counts": solved_counts,
+                    "penalties": penalties,
+                    "strategy": new_strategy,
                 })
-
-                # 5. Analyze feedback and update strategy
-                feedback = analyze_round(eval_results, entries)
-                prev_strategy = self.creator.strategy
-                new_strategy = update_strategy(prev_strategy, feedback)
-                self.learning_state[f"round_{r}"] = {
-                    "feedback": feedback,
-                    "previous_strategy": prev_strategy,
-                    "updated_strategy": new_strategy,
-                    "reason": new_strategy.get("reason", ""),
-                    "solved_counts": {p: len(v) for p, v in persona_results.items()},
-                    "penalties": {p: eval_results[p]["distance_penalty"] for p in eval_results},
-                }
-                self.creator.strategy = new_strategy
-                experiment_service.save_learning_state(experiment_id, self.learning_state)
 
             except Exception as e:
                 logger.error(f"Round {r} failed: {e}")
@@ -112,6 +131,11 @@ class TrainingOrchestrator:
 
         experiment_service.mark_completed(experiment_id)
         return improvement_log
+
+    def generate_final_puzzles(self, experiment_id: Any, output_dir: str = "final_puzzles") -> List[str]:
+        """Generate the 3 final puzzles using the learned strategy."""
+        logger.info(f"Generating final puzzles for experiment {experiment_id}")
+        return export_all_final_puzzles(experiment_id, output_dir)
 
     def _compute_crossings_for_entry(self, entry, entries, solved_words):
         """Return dict of position->letter for a target entry from solved perpendicular words."""
