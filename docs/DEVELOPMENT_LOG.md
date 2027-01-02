@@ -213,3 +213,8 @@
 - **Tests**: Added authorized-deletion, training/evaluation rejection, unauthorized rejection, not-expired rejection, puzzle-run protection, and article-move rejection tests.
 - **Verification**: 61 passed against dedicated ephemeral PostgreSQL test database.
 - **Status**: Resolved. Phase F not started.
+
+## [2027-01-03] Phase F/G/H Consolidation
+- Removed stray "PY"/"echo done" lines from src/cleanup.py; verified compile.
+- Added minimal GitHub Actions scheduled cleanup workflow (.github/workflows/cleanup.yml) defaulting to dry-run; destructive execution disabled until verified.
+- Limitations: cleanup authorization relies on SECURITY DEFINER function; role-based grants require manual Neon role setup; concurrency safety relies on per-snapshot transactional revalidation; destructive tests not run against production Neon.
