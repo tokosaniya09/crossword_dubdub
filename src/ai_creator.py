@@ -125,7 +125,7 @@ class AICreator:
             for a in batch:
                 content = a.extracted_content or a.title or ""
                 article_blocks.append(
-                    f"Article ID: {a.id}\nTitle: {a.title}\nContent: {content[:1200]}"
+                    f"Article ID: {a.id}\nTopic: {a.topic}\nTitle: {a.title}\nContent: {content[:1200]}"
                 )
             prompt = (
                 "You are a crossword puzzle assistant. From the following news articles, "

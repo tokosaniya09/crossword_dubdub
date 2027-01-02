@@ -23,6 +23,19 @@ def analyze_round(evaluation_results: Dict, grid_entries: List[dict]) -> Dict:
     return feedback
 
 
+LEVEL_NAMES = {-2: "much easier", -1: "easier", 0: "medium",
+               1: "harder", 2: "much harder", 3: "hardest"}
+
+CLUE_STYLE = {
+    "much easier": "quote the article's context closely, naming the people or event involved",
+    "easier": "give two clear facts from the article that point to the answer",
+    "medium": "give one clear fact, rephrased in your own words",
+    "harder": "do not reuse phrases from the headline or article; use a synonym-style definition",
+    "much harder": "give an indirect definition from one minor detail; no names from the headline",
+    "hardest": "use a short, oblique but fair definition; pick words found in the article body, not the headline",
+}
+
+
 def update_strategy(prev_strategy: Dict, feedback: Dict, persona_solved_counts: Optional[Dict] = None) -> Dict:
     """Produce an updated creator strategy from feedback.
 
@@ -34,7 +47,8 @@ def update_strategy(prev_strategy: Dict, feedback: Dict, persona_solved_counts: 
     new_strategy["avoid_words"] = [c["word"] for c in feedback.get("hard_clues", [])]
 
     # Per-topic difficulty adjustments based on persona performance
-    topic_difficulty = new_strategy.get("topic_difficulty", {})
+    topic_difficulty = dict(new_strategy.get("topic_difficulty", {}))
+    levels = dict(new_strategy.get("levels", {}))
     topic_map = {
         "sports_fan": "sports",
         "entertainment_fan": "entertainment",
@@ -46,15 +60,17 @@ def update_strategy(prev_strategy: Dict, feedback: Dict, persona_solved_counts: 
             topic = topic_map.get(persona)
             if not topic:
                 continue
-            current = topic_difficulty.get(topic, "medium")
+            # Step the level up or down so repeated easy rounds keep getting harder.
+            level = levels.get(topic, 0)
             if count > 6:
-                topic_difficulty[topic] = "harder"
+                level = min(level + 1, 3)
             elif count < 5:
-                topic_difficulty[topic] = "easier"
-            else:
-                topic_difficulty[topic] = "medium"
+                level = max(level - 1, -2)
+            levels[topic] = level
+            topic_difficulty[topic] = LEVEL_NAMES[level]
 
     new_strategy["topic_difficulty"] = topic_difficulty
+    new_strategy["levels"] = levels
     new_strategy["target_difficulty"] = "medium"  # overall default
     new_strategy["reason"] = (
         f"Round had {len(feedback.get('hard_clues', []))} unsolved clues and "
@@ -69,7 +85,8 @@ def strategy_prompt_suffix(strategy: Dict) -> str:
         return ""
     avoid = ", ".join(strategy.get("avoid_words", []))
     topic_diff = strategy.get("topic_difficulty", {})
-    topic_lines = [f"- {topic}: {diff}" for topic, diff in topic_diff.items()]
+    topic_lines = [f"- {topic}: {diff}. Clues for this topic: {CLUE_STYLE.get(diff, '')}"
+                   for topic, diff in topic_diff.items()]
     topic_str = "\n".join(topic_lines) if topic_lines else "- (none)"
     return (
         f"\n\nLEARNED STRATEGY (apply to candidate selection and clues):\n"
