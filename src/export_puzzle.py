@@ -11,6 +11,8 @@ from typing import Dict, List, Optional, Callable, Iterable
 from datetime import date
 from pathlib import Path
 
+from sqlalchemy.orm.exc import DetachedInstanceError
+
 from src.db.services import puzzle_service, article_service
 
 logger = logging.getLogger(__name__)
@@ -59,7 +61,7 @@ def grid_runs(grid_rows: List[str]) -> Dict[tuple, dict]:
             if starts:
                 n += 1
                 for d, w in starts:
-                    runs[(d, r, c)] = {"direction": d, "row0": r, "col0": c, "answer": w}
+                    runs[(d, r, c)] = {"direction": d, "row0": r, "col0": c, "answer": w, "number": n}
     return runs
 
 
@@ -82,7 +84,7 @@ def grid_word_ids(grid_rows: List[str]) -> Dict[str, str]:
     ids = {}
     for idx, key in enumerate(sorted(grid_runs(rows).keys(), key=lambda k: (k[1], k[2], k[0])), start=1):
         info = grid_runs(rows)[key]
-        ids[info["answer"]] = f"{idx}{info['direction'][0].upper()}"
+        ids[info["answer"]] = f"{info['number']}{info['direction'][0].upper()}"
     return ids
 
 
@@ -141,7 +143,7 @@ def build_puzzle(
         if topic not in VALID_TOPICS:
             topic = "other"
 
-        wid = f"{idx}{info['direction'][0].upper()}"
+        wid = f"{info['number']}{info['direction'][0].upper()}"
         word_by_key[key] = wid
         words_list.append({
             "id": wid,
@@ -209,7 +211,8 @@ def build_puzzle(
     }
 
 
-def export_puzzle_run(run_id, output_path: str, persona_attempts: Optional[Dict[str, List[dict]]] = None) -> bool:
+def export_puzzle_run(run_id, output_path: str, persona_attempts: Optional[Dict[str, List[dict]]] = None,
+                      puzzle_id: Optional[str] = None) -> bool:
     # Load run + snapshot within a single session to avoid detached-instance errors.
     # Prefer the service (mockable in tests); load snapshot eagerly to avoid detached errors.
     run = puzzle_service.get_puzzle_run(run_id)
@@ -219,18 +222,16 @@ def export_puzzle_run(run_id, output_path: str, persona_attempts: Optional[Dict[
         raise ValueError(f"Puzzle run {run_id} is not completed (status: {run.status})")
     if not run.grid_data:
         raise ValueError("No grid data in puzzle run")
-    snapshot = getattr(run, "snapshot", None)
-    if snapshot is None:
-        try:
-            from src.db.config import get_session
-            from src.db.models import NewsSnapshot
-            with get_session() as session:
-                snapshot = session.get(NewsSnapshot, getattr(run, "snapshot_id", None))
-        except Exception:
-            snapshot = None
-    puzzle_date = snapshot.puzzle_date.isoformat() if snapshot is not None else date.today().isoformat()
+    # A stored run is detached from its session, so reading run.snapshot fails.
+    try:
+        puzzle_date = run.snapshot.puzzle_date.isoformat()
+    except DetachedInstanceError:
+        from src.db.config import get_session
+        from src.db.models import NewsSnapshot
+        with get_session() as session:
+            puzzle_date = session.get(NewsSnapshot, run.snapshot_id).puzzle_date.isoformat()
     grid_data = dict(run.grid_data)
-    grid_data["puzzle_id"] = run.puzzle_id
+    grid_data["puzzle_id"] = puzzle_id or run.puzzle_id
     eval_results = run.evaluation_results or {}
 
     puzzle = build_puzzle(

@@ -41,6 +41,7 @@ class TrainingOrchestrator:
             status="running",
         )
         experiment_id = experiment.id
+        logger.info(f"Experiment ID (needed for the final command): {experiment_id}")
 
         current_date = self.start_date
         for r in range(1, self.rounds + 1):
@@ -185,7 +186,8 @@ class TrainingOrchestrator:
                 self.evaluator.evaluate_and_persist_run(run_id, persona_results, len(entries))
                 out_path = f"{output_dir}/final-{idx}.json"
                 grid_data["puzzle_id"] = f"final-{idx}"
-                if export_puzzle_run(run_id, out_path, persona_attempts=persona_attempts):
+                if export_puzzle_run(run_id, out_path, persona_attempts=persona_attempts,
+                                     puzzle_id=f"final-{idx}"):
                     exported.append(out_path)
             except Exception as e:
                 logger.error(f"Final puzzle {idx} failed: {e}")
