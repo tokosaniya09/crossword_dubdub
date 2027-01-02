@@ -19,7 +19,9 @@ class PersonaGuessResponse(BaseModel):
 class PersonaPlayer:
     def __init__(self, persona_type: str, model: Optional[str] = None):
         self.persona_type = persona_type.lower()
-        self.model = model or os.getenv("LLM_MODEL", "gemini/gemini-1.5-flash")
+        self.model = model or os.getenv("LLM_MODEL")
+        if not self.model:
+            raise ValueError("LLM_MODEL environment variable must be set")
 
         if self.persona_type == "sports":
             self.allowed_full_topics = ["sports"]
@@ -89,8 +91,16 @@ class PersonaPlayer:
             raw = response.choices[0].message.content
             parsed = PersonaGuessResponse.model_validate_json(raw)
             guess = parsed.guess.strip().upper()
+            if not guess:
+                return None  # voluntary abstention
             if len(guess) != word_length:
                 return None
+            if not guess.isascii() or not guess.isalpha():
+                return None
+            # validate crossing letters
+            for pos, letter in crossing_letters.items():
+                if 0 <= pos < word_length and guess[pos] != letter.upper():
+                    return None
             return guess
         except Exception as e:
             logger.error(f"Persona {self.persona_type} LLM solve error: {e}")
