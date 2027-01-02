@@ -60,7 +60,7 @@ class NewsIngestor:
         Fetch full article content using trafilatura.
         """
         try:
-            downloaded = trafilatura.fetch_url(url, timeout=5)
+            downloaded = trafilatura.fetch_url(url)
             if downloaded:
                 content = trafilatura.extract(downloaded, include_comments=False)
                 return content if content else ""
