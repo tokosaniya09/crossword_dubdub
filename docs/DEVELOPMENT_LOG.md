@@ -218,3 +218,12 @@
 - Removed stray "PY"/"echo done" lines from src/cleanup.py; verified compile.
 - Added minimal GitHub Actions scheduled cleanup workflow (.github/workflows/cleanup.yml) defaulting to dry-run; destructive execution disabled until verified.
 - Limitations: cleanup authorization relies on SECURITY DEFINER function; role-based grants require manual Neon role setup; concurrency safety relies on per-snapshot transactional revalidation; destructive tests not run against production Neon.
+
+## [2027-01-03] Phase 4 Corrections & Phase 5 AI Creator Implementation
+- **LiteLLM Structured Parsing**: Updated `AICreator` to parse LLM structured outputs using `CandidateResponse.model_validate_json()`.
+- **Configurable LLM Models**: Configured model selection from `LLM_MODEL` environment variable (defaulting to free-tier compatible models) rather than hardcoding.
+- **Article Batching & Rate-Limit Optimization**: Grouped articles into batches of 4 per LLM call to fit within free-tier quotas.
+- **Candidate Validation & Lineage**: Enforced 3-9 uppercase character constraints, verified evidence presence, checked for clue answer leakage, and preserved source `article_id` mappings.
+- **Crossword Engine Grid Solving**: Connected valid candidates to `CrosswordEngine`, generating complete 9x9 puzzles and persisting runs in `puzzle_runs` via `puzzle_service.create_puzzle_run`.
+- **Content Extraction & Retention Hardening**: Verified `trafilatura` extraction, tagged fallback descriptions as `[PARTIAL]` with `failed` extraction status, and aligned dev snapshot TTL to 24 hours (`DEV_SNAPSHOT_TTL_HOURS`).
+- **Command-line Interface**: Implemented `src/cli.py` supporting both news ingestion (`ingest`) and crossword generation (`generate`).

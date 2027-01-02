@@ -23,7 +23,9 @@
 - [x] Implement `src/news_ingestion.py`.
 
 ## Phase 4 & 5: AI Creator & Clue Generation
-- [ ] Draft `src/ai_creator.py`.
+- [x] Implement `src/news_ingestion.py` corrections (batching, date checking, content extraction, 24h retention).
+- [x] Implement `src/ai_creator.py` with LiteLLM, CandidateResponse parsing, candidate validation, and CrosswordEngine solving.
+- [x] Add CLI (`src/cli.py`) for ingestion and generation.
 
 ## Phase 6 & 7: Player Personas, Evaluator & Autonomous Learning
 - [ ] Implement `src/player_personas.py`.
