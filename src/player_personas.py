@@ -4,11 +4,11 @@ Player Personas with strict information barriers and LiteLLM integration.
 import logging
 import os
 from typing import List, Dict, Optional
-import litellm
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 from .news_models import Article
+from .llm import complete_json
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ class PersonaGuessResponse(BaseModel):
 class PersonaPlayer:
     def __init__(self, persona_type: str, model: Optional[str] = None):
         self.persona_type = persona_type.lower()
-        self.model = model or os.getenv("LLM_MODEL")
+        self.model = model or os.getenv("PLAYER_MODEL") or os.getenv("LLM_MODEL")
         if not self.model:
             raise ValueError("LLM_MODEL environment variable must be set")
 
@@ -45,7 +45,7 @@ class PersonaPlayer:
         NEVER expose answers, evidence, or restricted text.
         """
         if article.topic in self.allowed_full_topics:
-            return f"TITLE: {article.title}\nCONTENT: {article.extracted_content or article.title}"
+            return f"TITLE: {article.title}\nCONTENT: {(article.extracted_content or article.title)[:1200]}"
         else:
             return f"TITLE ONLY: {article.title}"
 
@@ -81,14 +81,8 @@ class PersonaPlayer:
             f"3. Do not include any explanation."
         )
 
+        raw = complete_json(self.model, prompt)
         try:
-            response = litellm.completion(
-                model=self.model,
-                messages=[{"role": "user", "content": prompt}],
-                response_format={"type": "json_object"},
-                max_retries=3,
-            )
-            raw = response.choices[0].message.content
             parsed = PersonaGuessResponse.model_validate_json(raw)
             guess = parsed.guess.strip().upper()
             if not guess:

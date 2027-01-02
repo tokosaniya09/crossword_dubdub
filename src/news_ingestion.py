@@ -95,7 +95,7 @@ class NewsIngestor:
 
         seen_urls = set()
         per_topic_counts = {t: 0 for t in set(topic_mapping.values())}
-        MAX_PER_TOPIC = 8
+        MAX_PER_TOPIC = 6
 
         def _is_blocked(url: str, title: str) -> bool:
             text = (url + " " + (title or "")).lower()

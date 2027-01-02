@@ -11,7 +11,7 @@ import re
 import uuid
 from typing import List, Optional, Dict
 
-import litellm
+from .llm import complete_json
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
@@ -45,6 +45,12 @@ def _normalize_article_id(value: str) -> Optional[str]:
         return str(uuid.UUID(str(value)))
     except (ValueError, TypeError, AttributeError):
         return None
+
+
+def _plain(text: str) -> str:
+    """Lower-case, straighten quotes and collapse whitespace before comparing."""
+    text = text.translate(str.maketrans("\u2018\u2019\u201c\u201d", "''\"\""))
+    return " ".join(text.lower().split())
 
 
 def _leaks_answer(clue: str, answer: str) -> bool:
@@ -119,27 +125,24 @@ class AICreator:
             for a in batch:
                 content = a.extracted_content or a.title or ""
                 article_blocks.append(
-                    f"Article ID: {a.id}\nTitle: {a.title}\nContent: {content[:1500]}"
+                    f"Article ID: {a.id}\nTitle: {a.title}\nContent: {content[:1200]}"
                 )
             prompt = (
                 "You are a crossword puzzle assistant. From the following news articles, "
                 "extract up to 3 crossword-appropriate words per article (3-9 uppercase letters). "
                 "For each word provide a clue that does NOT reveal the answer directly, and "
                 "a verbatim evidence quote from that article's text (at least 40 characters). "
-                "Return JSON matching the schema with fields: word, clue, evidence, article_id.\n\n"
+                'Return only JSON shaped like {"candidates": [{"word": "...", "clue": "...", '
+                '"evidence": "...", "article_id": "..."}]}. Copy article_id exactly.\n\n'
                 + "\n\n---\n\n".join(article_blocks)
                 + self._strategy_suffix()
             )
 
             try:
-                response = litellm.completion(
-                    model=self.model,
-                    messages=[{"role": "user", "content": prompt}],
-                    response_format={"type": "json_object"},
-                    max_retries=3,
-                )
-                raw = response.choices[0].message.content
+                raw = complete_json(self.model, prompt)
                 parsed = CandidateResponse.model_validate_json(raw)
+            except RuntimeError:
+                raise
             except Exception as e:
                 logger.error(f"LLM candidate extraction failed for batch: {e}")
                 continue
@@ -152,8 +155,8 @@ class AICreator:
                     continue
 
                 matched_article = valid_ids[normalized_article_id]
-                content = (matched_article.extracted_content or matched_article.title or "").lower()
-                evidence_lower = cand.evidence.strip().lower()
+                content = _plain(matched_article.extracted_content or matched_article.title or "")
+                evidence_lower = _plain(cand.evidence)
                 if len(evidence_lower) < 40:
                     logger.warning(f"Rejecting candidate '{cand.word}': evidence too short ({len(evidence_lower)} chars)")
                     continue
