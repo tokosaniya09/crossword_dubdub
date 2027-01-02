@@ -24,9 +24,11 @@ def main(argv=None) -> int:
     train.add_argument("--rounds", type=int, default=5)
     train.add_argument("--model", default=None)
 
-    final = sub.add_parser("final", help="Generate 3 final puzzles from a completed experiment")
-    final.add_argument("--experiment-id", required=True, help="Experiment UUID")
+    final = sub.add_parser("final", help="Generate 3 final puzzles using learned strategy")
+    final.add_argument("--dates", nargs=3, required=True, help="Three YYYY-MM-DD dates to ingest")
+    final.add_argument("--experiment-id", help="Experiment UUID with learned strategy (optional)")
     final.add_argument("--output-dir", default="final_puzzles", help="Output directory")
+    final.add_argument("--model", default=None)
 
     args = parser.parse_args(argv)
 
@@ -59,12 +61,14 @@ def main(argv=None) -> int:
         return 0
 
     if args.cmd == "final":
-        import uuid
         from .orchestrator import TrainingOrchestrator
-        exp_id = uuid.UUID(args.experiment_id)
-        # Create a dummy orchestrator to access generate_final_puzzles
-        orch = TrainingOrchestrator(date.today(), rounds=0, model=None)
-        exported = orch.generate_final_puzzles(exp_id, args.output_dir)
+        dates = [date.fromisoformat(d) for d in args.dates]
+        exp_id = None
+        if args.experiment_id:
+            import uuid
+            exp_id = uuid.UUID(args.experiment_id)
+        orch = TrainingOrchestrator(dates[0], rounds=0, model=args.model)
+        exported = orch.generate_final_puzzles(dates, experiment_id=exp_id, output_dir=args.output_dir)
         print(f"Exported {len(exported)} final puzzles to {args.output_dir}:")
         for p in exported:
             print(f"  {p}")

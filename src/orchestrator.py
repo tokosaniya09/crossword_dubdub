@@ -67,7 +67,10 @@ class TrainingOrchestrator:
                 for persona_name, player in self.personas.items():
                     player.consecutive_misses = 0
                     player.solved_words = []
+                    LIMIT = {"sports_fan": 3, "entertainment_fan": 4, "current_affairs_fan": 6}
                     for entry in entries:
+                        if player.consecutive_misses >= LIMIT[persona_name]:
+                            break
                         word = entry["word"]
                         clue = entry["clue"]
                         length = len(word)
@@ -75,7 +78,6 @@ class TrainingOrchestrator:
                         guess = player.solve_clue(clue, length, context_articles, crossing)
                         is_correct = guess == word
                         player.record_outcome(is_correct, word)
-                        # Record attempt with word_id
                         word_idx = next(i for i, e in enumerate(entries) if e["word"] == word)
                         word_id = f"{word_idx+1}{entry['direction'][0].upper()}"
                         persona_attempts[persona_name].append({
@@ -132,10 +134,61 @@ class TrainingOrchestrator:
         experiment_service.mark_completed(experiment_id)
         return improvement_log
 
-    def generate_final_puzzles(self, experiment_id: Any, output_dir: str = "final_puzzles") -> List[str]:
-        """Generate the 3 final puzzles using the learned strategy."""
-        logger.info(f"Generating final puzzles for experiment {experiment_id}")
-        return export_all_final_puzzles(experiment_id, output_dir)
+    def generate_final_puzzles(self, dates: List, experiment_id: Any = None, output_dir: str = "final_puzzles") -> List[str]:
+        """Ingest news for each date, build a puzzle with the (optionally learned) strategy,
+        have all personas play it, and export it."""
+        logger.info(f"Generating {len(dates)} final puzzles")
+        if experiment_id is not None:
+            from src.db.services import experiment_service
+            exp = experiment_service.get_experiment(experiment_id)
+            if exp and getattr(exp, "learning_state", None):
+                # use last round's updated strategy
+                states = exp.learning_state or {}
+                last = None
+                for k in sorted(states):
+                    last = states[k]
+                if last and "updated_strategy" in last:
+                    self.creator.strategy = last["updated_strategy"]
+
+        exported = []
+        for idx, d in enumerate(dates, start=1):
+            try:
+                snapshot_id = self.ingestor.ingest_to_db(d, snapshot_type="evaluation")
+                articles = list(__import__("src.db.services.article_service", fromlist=["article_service"]).list_articles(snapshot_id))
+                result = self.creator.construct_puzzle(snapshot_id)
+                if result is None:
+                    raise RuntimeError("Failed to construct puzzle")
+                run_id = result["run_id"]
+                grid_data = result["grid_data"]
+                entries = grid_data["entries"]
+
+                persona_results = {p: [] for p in self.personas}
+                persona_attempts = {p: [] for p in self.personas}
+                for persona_name, player in self.personas.items():
+                    player.consecutive_misses = 0
+                    player.solved_words = []
+                    LIMIT = {"sports_fan": 3, "entertainment_fan": 4, "current_affairs_fan": 6}
+                    for entry in entries:
+                        if player.consecutive_misses >= LIMIT[persona_name]:
+                            break
+                        word = entry["word"]
+                        crossing = self._compute_crossings_for_entry(entry, entries, persona_results[persona_name])
+                        guess = player.solve_clue(entry["clue"], len(word), articles, crossing)
+                        is_correct = guess == word
+                        player.record_outcome(is_correct, word)
+                        word_idx = next(i for i, e in enumerate(entries) if e["word"] == word)
+                        word_id = f"{word_idx+1}{entry['direction'][0].upper()}"
+                        persona_attempts[persona_name].append({"word": word_id, "guess": guess if guess else ""})
+                        if is_correct:
+                            persona_results[persona_name].append(word)
+
+                self.evaluator.evaluate_and_persist_run(run_id, persona_results, len(entries))
+                out_path = f"{output_dir}/final-{idx}.json"
+                if export_puzzle_run(run_id, out_path, persona_attempts=persona_attempts):
+                    exported.append(out_path)
+            except Exception as e:
+                logger.error(f"Final puzzle {idx} failed: {e}")
+        return exported
 
     def _compute_crossings_for_entry(self, entry, entries, solved_words):
         """Return dict of position->letter for a target entry from solved perpendicular words."""

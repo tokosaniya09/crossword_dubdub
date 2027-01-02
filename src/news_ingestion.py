@@ -94,13 +94,28 @@ class NewsIngestor:
         }
 
         seen_urls = set()
+        per_topic_counts = {t: 0 for t in set(topic_mapping.values())}
+        MAX_PER_TOPIC = 8
+
+        def _is_blocked(url: str, title: str) -> bool:
+            text = (url + " " + (title or "")).lower()
+            blocked = ["promo", "betting", "casino", "gambling", "sweepstakes", "lottery"]
+            return any(b in text for b in blocked)
 
         try:
             for topic_query, target_topic in topic_mapping.items():
+                if per_topic_counts[target_topic] >= MAX_PER_TOPIC:
+                    continue
                 raw_articles = self.fetch_articles(news_date, topic_query)
                 for res in raw_articles:
+                    if per_topic_counts[target_topic] >= MAX_PER_TOPIC:
+                        break
                     url = res.get("url")
                     if not url or url in seen_urls:
+                        continue
+                    title = res.get("title", "")
+                    if _is_blocked(url, title):
+                        logger.info(f"Skipping blocked page: {url}")
                         continue
 
                     pub_at = res.get("publishedAt")
@@ -111,7 +126,6 @@ class NewsIngestor:
                         except ValueError:
                             pass
 
-                    # Validate date: Must match news_date exactly
                     if pub_dt != news_date:
                         logger.debug(f"Skipping article with date mismatch: {pub_dt}")
                         continue
@@ -125,7 +139,7 @@ class NewsIngestor:
 
                     article_service.insert_article_or_duplicate(
                         snapshot_id=snapshot_id,
-                        title=res.get("title", "No Title"),
+                        title=title or "No Title",
                         canonical_url=url,
                         topic=target_topic,
                         source_name=res.get("source", {}).get("name", "Unknown"),
@@ -133,6 +147,7 @@ class NewsIngestor:
                         extracted_content=content,
                         extraction_status="success",
                     )
+                    per_topic_counts[target_topic] += 1
 
             snapshot_service.mark_snapshot_completed(snapshot_id, expected_articles=1)
             logger.info(f"Snapshot {snapshot_id} completed successfully.")
