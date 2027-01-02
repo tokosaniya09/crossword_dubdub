@@ -24,7 +24,7 @@ def complete_json(model: str, prompt: str) -> str:
         kwargs["reasoning_effort"] = "low"
         kwargs["allowed_openai_params"] = ["reasoning_effort"]
     last = None
-    for _ in range(MAX_TRIES):
+    for attempt in range(MAX_TRIES):
         try:
             response = litellm.completion(
                 model=model, messages=[{"role": "user", "content": prompt}], **kwargs)
@@ -36,10 +36,17 @@ def complete_json(model: str, prompt: str) -> str:
             return raw[start:end + 1]
         except litellm.RateLimitError as e:
             last = e
-            if "per day" in str(e):
+            if "per day" in str(e) or "PerDay" in str(e):
                 raise RuntimeError(f"Daily token limit reached for {model}: {e}") from e
             delay = _retry_delay(str(e))
             logger.info(f"Rate limit, waiting {delay:.0f}s")
+            time.sleep(delay)
+        except (litellm.ServiceUnavailableError, litellm.InternalServerError,
+                litellm.Timeout, litellm.APIConnectionError) as e:
+            # Temporary provider trouble: wait longer each time, then try again.
+            last = e
+            delay = min(10 * 2 ** attempt, 60)
+            logger.info(f"Model unavailable, waiting {delay}s")
             time.sleep(delay)
         except litellm.BadRequestError as e:
             last = e
