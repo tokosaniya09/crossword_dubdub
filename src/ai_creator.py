@@ -1,45 +1,72 @@
-"""
-Candidate Extraction and Clue Generation logic using LLM.
-"""
-
 import logging
-from typing import List, Dict, Tuple
-from .news_models import Article, CandidateAnswer, CrosswordEntry
+import os
+from typing import List, Optional
+import litellm
+from pydantic import BaseModel, Field
+from src.db.services import article_service, snapshot_service
+from src.news_models import Article, CrosswordEntry
+from dotenv import load_dotenv
 
+# Configure logging
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Load environment variables
+load_dotenv()
+
+class Candidate(BaseModel):
+    word: str
+    clue: str
+    evidence: str
+
+class CandidateResponse(BaseModel):
+    candidates: List[Candidate]
+
 class AICreator:
-    def __init__(self, model_client):
-        self.model_client = model_client
-        self.learning_state = {}
+    def __init__(self, model: str = "gemini/gemini-1.5-flash"):
+        self.model = model
+        # Ensure litellm doesn't fail immediately, API key required at call
+        if not os.getenv("GEMINI_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+             logger.warning("No LLM API keys found.")
 
-    def extract_candidates(self, articles: List[Article]) -> List[CandidateAnswer]:
+    def generate_candidates(self, snapshot_id: int) -> List[dict]:
         """
-        Use LLM to extract potential crossword answers from articles.
-        Returns a list of CandidateAnswer objects.
+        Extract crossword candidates from persisted articles.
         """
-        # This will be implemented with actual model calls
-        # For now, it's a placeholder for the orchestration phase
-        logger.info(f"Extracting candidates from {len(articles)} articles...")
-        # Implementation details will go here:
-        # 1. Send article text/title to LLM
-        # 2. Extract entities/keywords (3-9 letters)
-        # 3. Filter for A-Z only
-        return []
+        articles = article_service.list_articles(snapshot_id)
+        all_candidates = []
 
-    def generate_clue(self, word: str, article: Article) -> Tuple[str, str]:
-        """
-        Generate a grounded clue for a word based on its source article.
-        Returns (clue, evidence).
-        """
-        # This will use the LLM to create engaging, accurate clues
-        # It will ensure the clue doesn't contain the word itself
-        return "Clue for " + word, "Evidence from " + article.title
+        for article in articles:
+            content = article.extracted_content or article.title
 
-    def update_learning_state(self, gameplay_feedback: List[Dict]):
+            prompt = f"""
+            Extract 3 crossword-appropriate words (3-9 letters) from the article.
+            For each word, generate a clue that does not reveal the answer directly.
+            Provide evidence from the text.
+            Article Title: {article.title}
+            Content: {content}
+            """
+
+            try:
+                response = litellm.completion(
+                    model=self.model,
+                    messages=[{"role": "user", "content": prompt}],
+                    response_format=CandidateResponse,
+                    max_retries=3
+                )
+                data = response.choices[0].message.content
+                # Handle structured validation via Pydantic model
+                # LiteLLM already parses it if schema provided
+                all_candidates.extend(data.candidates)
+            except Exception as e:
+                logger.error(f"Error generating candidates for {article.title}: {e}")
+
+        return all_candidates
+
+    def construct_puzzle(self, snapshot_id: int) -> Optional[dict]:
         """
-        Analyze gameplay outcomes to update internal parameters.
+        Construct a crossword puzzle.
         """
-        # feedback contains persona, word, guess, correct, give_up
-        # Adjust logic for future candidate selection/clue difficulty
+        # Logic to extract candidates then solve using CrosswordEngine
+        # ...
         pass

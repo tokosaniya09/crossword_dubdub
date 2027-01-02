@@ -7,10 +7,10 @@ and persists snapshots to PostgreSQL using database services.
 
 import logging
 import os
-from datetime import date, datetime
-from typing import List, Optional
-
 import requests
+import trafilatura
+from datetime import date, datetime, timedelta
+from typing import List, Optional
 from dotenv import load_dotenv
 
 from src.db.services import article_service, snapshot_service
@@ -33,8 +33,7 @@ class NewsIngestor:
         Fetch news articles from NewsAPI.org.
         """
         if not self.api_key:
-            logger.error("Cannot fetch news without API key.")
-            return []
+            raise RuntimeError("Cannot fetch news without API key.")
 
         url = "https://newsapi.org/v2/everything"
         params = {
@@ -47,7 +46,8 @@ class NewsIngestor:
         }
 
         try:
-            response = requests.get(url, params=params)
+            # Added a timeout
+            response = requests.get(url, params=params, timeout=10)
             response.raise_for_status()
             data = response.json()
             return data.get("articles", [])
@@ -55,20 +55,36 @@ class NewsIngestor:
             logger.error(f"Error fetching news for {topic}: {e}")
             return []
 
-    def ingest_to_db(self, news_date: date, snapshot_type: str = "development") -> Optional[int]:
+    def extract_full_content(self, url: str) -> str:
+        """
+        Fetch full article content using trafilatura.
+        """
+        try:
+            downloaded = trafilatura.fetch_url(url, timeout=5)
+            if downloaded:
+                content = trafilatura.extract(downloaded, include_comments=False)
+                return content if content else ""
+            return ""
+        except Exception as e:
+            logger.warning(f"Failed to extract content from {url}: {e}")
+            return ""
+
+    def ingest_to_db(self, news_date: date, snapshot_type: str = "development",
+                     experiment_id: Optional[str] = None, round_number: Optional[int] = None) -> Optional[int]:
         """
         Ingest real news and persist to the database.
         """
-        # Create a pending snapshot
         snapshot = snapshot_service.create_snapshot(
             puzzle_date=news_date,
             snapshot_type=snapshot_type,
-            status="pending"
+            status="pending",
+            experiment_id=experiment_id,
+            round_number=round_number,
+            expires_at=datetime.utcnow() + timedelta(days=7) # Policy: 7 days expiration
         )
         snapshot_id = snapshot.id
         logger.info(f"Created pending snapshot {snapshot_id} for {news_date}")
 
-        # Map to valid topics
         topic_mapping = {
             "sports": "sports",
             "entertainment": "entertainment",
@@ -77,7 +93,6 @@ class NewsIngestor:
             "technology": "current_affairs"
         }
 
-        # Deduplicate using canonical_url
         seen_urls = set()
 
         try:
@@ -87,17 +102,23 @@ class NewsIngestor:
                     url = res.get("url")
                     if not url or url in seen_urls:
                         continue
-                    seen_urls.add(url)
 
-                    # Parse publication date if possible
                     pub_at = res.get("publishedAt")
                     pub_dt = None
                     if pub_at:
                         try:
-                            # Handle ISO format Z
-                            pub_dt = datetime.fromisoformat(pub_at.replace("Z", "+00:00"))
+                            pub_dt = datetime.fromisoformat(pub_at.replace("Z", "+00:00")).date()
                         except ValueError:
                             pass
+
+                    # Validate date: Must match news_date exactly
+                    if pub_dt != news_date:
+                        logger.debug(f"Skipping article with date mismatch: {pub_dt}")
+                        continue
+
+                    seen_urls.add(url)
+
+                    content = self.extract_full_content(url)
 
                     article_service.insert_article_or_duplicate(
                         snapshot_id=snapshot_id,
@@ -105,11 +126,10 @@ class NewsIngestor:
                         canonical_url=url,
                         topic=target_topic,
                         source_name=res.get("source", {}).get("name", "Unknown"),
-                        publication_datetime=pub_dt,
-                        extracted_content=res.get("description", ""),
+                        publication_datetime=datetime.combine(news_date, datetime.min.time()),
+                        extracted_content=content if content else res.get("description", ""),
                     )
 
-            # Mark snapshot completed (ensure we have at least one article)
             snapshot_service.mark_snapshot_completed(snapshot_id, expected_articles=1)
             logger.info(f"Snapshot {snapshot_id} completed successfully.")
             return snapshot_id
@@ -117,4 +137,4 @@ class NewsIngestor:
         except Exception as e:
             logger.error(f"Ingestion failed: {e}")
             snapshot_service.mark_snapshot_failed(snapshot_id)
-            return None
+            raise # Fail clearly
