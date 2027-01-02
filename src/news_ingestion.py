@@ -1,84 +1,120 @@
 """
 News Ingestion Pipeline.
 
-Fetches real news for a specific date using WebSearch,
-classifies them into topics, and persists snapshots.
+Fetches real news for a specific date, classifies them into topics,
+and persists snapshots to PostgreSQL using database services.
 """
 
-import os
-import json
 import logging
+import os
 from datetime import date, datetime
-from typing import List, Dict, Optional
-from .news_models import Article, NewsSnapshot
+from typing import List, Optional
+
+import requests
+from dotenv import load_dotenv
+
+from src.db.services import article_service, snapshot_service
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Load environment variables
+load_dotenv()
+
 class NewsIngestor:
-    def __init__(self, storage_dir: str = "data/snapshots"):
-        self.storage_dir = storage_dir
-        os.makedirs(self.storage_dir, exist_ok=True)
+    def __init__(self):
+        self.api_key = os.getenv("NEWS_API_KEY")
+        if not self.api_key:
+            logger.warning("NEWS_API_KEY not found in environment.")
 
-    def _get_snapshot_path(self, news_date: date) -> str:
-        return os.path.join(self.storage_dir, f"{news_date.isoformat()}.json")
-
-    def load_snapshot(self, news_date: date) -> Optional[NewsSnapshot]:
-        path = self._get_snapshot_path(news_date)
-        if os.path.exists(path):
-            try:
-                with open(path, 'r') as f:
-                    data = json.load(f)
-                    return NewsSnapshot.from_dict(data)
-            except Exception as e:
-                logger.error(f"Failed to load snapshot for {news_date}: {e}")
-        return None
-
-    def save_snapshot(self, snapshot: NewsSnapshot):
-        path = self._get_snapshot_path(snapshot.news_date)
-        with open(path, 'w') as f:
-            json.dump(snapshot.to_dict(), f, indent=2)
-        logger.info(f"Saved news snapshot to {path}")
-
-    def ingest_real_news(self, news_date: date, search_tool_fn) -> NewsSnapshot:
+    def fetch_articles(self, news_date: date, topic: str) -> List[dict]:
         """
-        Ingest real news using the provided search tool function.
-
-        Note: In a real implementation, we would call an external API.
-        Here, we use search_tool_fn to fetch live search engine results.
+        Fetch news articles from NewsAPI.org.
         """
-        logger.info(f"Ingesting real news for {news_date}...")
+        if not self.api_key:
+            logger.error("Cannot fetch news without API key.")
+            return []
 
-        # We'll perform several searches for different topics
-        topics = ["sports", "entertainment", "politics", "business", "technology"]
-        all_articles = []
+        url = "https://newsapi.org/v2/everything"
+        params = {
+            "q": topic,
+            "from": news_date.isoformat(),
+            "to": news_date.isoformat(),
+            "sortBy": "popularity",
+            "apiKey": self.api_key,
+            "language": "en"
+        }
 
-        for topic in topics:
-            query = f"top news {topic} {news_date.isoformat()}"
-            # The search_tool_fn should return a list of dicts with title, url, snippet/content
-            results = search_tool_fn(query)
+        try:
+            response = requests.get(url, params=params)
+            response.raise_for_status()
+            data = response.json()
+            return data.get("articles", [])
+        except Exception as e:
+            logger.error(f"Error fetching news for {topic}: {e}")
+            return []
 
-            for res in results:
-                # Map politics/business/tech to 'current_affairs' as per persona rules
-                assigned_topic = topic
-                if topic in ["politics", "business", "technology"]:
-                    assigned_topic = "current_affairs"
+    def ingest_to_db(self, news_date: date, snapshot_type: str = "development") -> Optional[int]:
+        """
+        Ingest real news and persist to the database.
+        """
+        # Create a pending snapshot
+        snapshot = snapshot_service.create_snapshot(
+            puzzle_date=news_date,
+            snapshot_type=snapshot_type,
+            status="pending"
+        )
+        snapshot_id = snapshot.id
+        logger.info(f"Created pending snapshot {snapshot_id} for {news_date}")
 
-                # In a real system, we'd verify the pub date here
-                article = Article(
-                    title=res.get("title", "No Title"),
-                    url=res.get("url", ""),
-                    publication_date=news_date,
-                    topic=assigned_topic,
-                    content=res.get("snippet", ""), # For now using snippet as content
-                    source_name=res.get("source", "Web Search")
-                )
-                all_articles.append(article)
+        # Map to valid topics
+        topic_mapping = {
+            "sports": "sports",
+            "entertainment": "entertainment",
+            "politics": "current_affairs",
+            "business": "current_affairs",
+            "technology": "current_affairs"
+        }
 
-        # Deduplicate by URL
-        unique_articles = {a.url: a for a in all_articles if a.url}.values()
+        # Deduplicate using canonical_url
+        seen_urls = set()
 
-        snapshot = NewsSnapshot(news_date=news_date, articles=list(unique_articles))
-        self.save_snapshot(snapshot)
-        return snapshot
+        try:
+            for topic_query, target_topic in topic_mapping.items():
+                raw_articles = self.fetch_articles(news_date, topic_query)
+                for res in raw_articles:
+                    url = res.get("url")
+                    if not url or url in seen_urls:
+                        continue
+                    seen_urls.add(url)
+
+                    # Parse publication date if possible
+                    pub_at = res.get("publishedAt")
+                    pub_dt = None
+                    if pub_at:
+                        try:
+                            # Handle ISO format Z
+                            pub_dt = datetime.fromisoformat(pub_at.replace("Z", "+00:00"))
+                        except ValueError:
+                            pass
+
+                    article_service.insert_article_or_duplicate(
+                        snapshot_id=snapshot_id,
+                        title=res.get("title", "No Title"),
+                        canonical_url=url,
+                        topic=target_topic,
+                        source_name=res.get("source", {}).get("name", "Unknown"),
+                        publication_datetime=pub_dt,
+                        extracted_content=res.get("description", ""),
+                    )
+
+            # Mark snapshot completed (ensure we have at least one article)
+            snapshot_service.mark_snapshot_completed(snapshot_id, expected_articles=1)
+            logger.info(f"Snapshot {snapshot_id} completed successfully.")
+            return snapshot_id
+
+        except Exception as e:
+            logger.error(f"Ingestion failed: {e}")
+            snapshot_service.mark_snapshot_failed(snapshot_id)
+            return None
