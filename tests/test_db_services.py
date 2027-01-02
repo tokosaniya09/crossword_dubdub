@@ -144,16 +144,16 @@ def test_puzzle_service_object_readable_after_session_close():
     assert run.grid_data == {"a": 1}
     # Evaluation results readable after session close.
     results = {
-        "sports": {"solved_count": 5},
-        "entertainment": {"solved_count": 6},
-        "current_affairs": {"solved_count": 4},
+        "sports_fan": {"solved_count": 5},
+        "entertainment_fan": {"solved_count": 6},
+        "current_affairs_fan": {"solved_count": 4},
     }
     run = puzz_svc.save_evaluation_results(run.id, results)
-    assert set(run.evaluation_results.keys()) == {"sports", "entertainment", "current_affairs"}
+    assert set(run.evaluation_results.keys()) == {"sports_fan", "entertainment_fan", "current_affairs_fan"}
     completed = puzz_svc.complete_puzzle_run(run.id)
     assert completed.status == "completed"
     assert completed.completed_at is not None
-    assert completed.evaluation_results["sports"]["solved_count"] == 5
+    assert completed.evaluation_results["sports_fan"]["solved_count"] == 5
 
 
 def test_puzzle_list_object_readable_after_session_close():
@@ -443,9 +443,9 @@ def test_puzzle_run_personas_share_same_snapshot():
     run = puzz_svc.create_puzzle_run(snap.id, "puzzle-pers", experiment_id=exp.id)
     # All three personas share the same puzzle run -> same snapshot
     puzz_svc.save_evaluation_results(run.id, {
-        "sports": {"score": 10},
-        "entertainment": {"score": 12},
-        "current_affairs": {"score": 8},
+        "sports_fan": {"score": 10},
+        "entertainment_fan": {"score": 12},
+        "current_affairs_fan": {"score": 8},
     })
     completed = puzz_svc.complete_puzzle_run(run.id)
     assert completed.snapshot_id == snap.id
@@ -475,15 +475,15 @@ def test_puzzle_evaluation_validation():
     run = puzz_svc.create_puzzle_run(snap.id, "puzzle-3")
     # invalid (missing persona)
     with pytest.raises(ValueError):
-        puzz_svc.save_evaluation_results(run.id, {"sports": {"solved_count": 1}})
+        puzz_svc.save_evaluation_results(run.id, {"sports_fan": {"solved_count": 1}})
     # valid
     results = {
-        "sports": {"solved_count": 5},
-        "entertainment": {"solved_count": 6},
-        "current_affairs": {"solved_count": 4},
+        "sports_fan": {"solved_count": 5},
+        "entertainment_fan": {"solved_count": 6},
+        "current_affairs_fan": {"solved_count": 4},
     }
     updated = puzz_svc.save_evaluation_results(run.id, results)
-    assert set(updated.evaluation_results.keys()) == {"sports", "entertainment", "current_affairs"}
+    assert set(updated.evaluation_results.keys()) == {"sports_fan", "entertainment_fan", "current_affairs_fan"}
     # complete only after evaluations
     completed = puzz_svc.complete_puzzle_run(run.id)
     assert completed.status == "completed"

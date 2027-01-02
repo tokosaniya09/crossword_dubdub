@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from src.db.models import PuzzleRun
 
-EXPECTED_PERSONAS = ("sports", "entertainment", "current_affairs")
+EXPECTED_PERSONAS = ("sports_fan", "entertainment_fan", "current_affairs_fan")
 
 
 def create(session: Session, *, snapshot_id, puzzle_id: str,

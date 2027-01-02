@@ -13,7 +13,7 @@ from src.db.config import get_session
 from src.db.models import NewsSnapshot, PuzzleRun
 from src.db.repositories import puzzle_repository as repo
 
-EXPECTED_PERSONAS = ("sports", "entertainment", "current_affairs")
+EXPECTED_PERSONAS = ("sports_fan", "entertainment_fan", "current_affairs_fan")
 
 
 class PuzzleValidationError(ValueError):

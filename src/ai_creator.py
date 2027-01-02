@@ -220,6 +220,6 @@ class AICreator:
         )
         return {
             "puzzle_id": puzzle_id,
-            "run_id": str(run.id),
+            "run_id": run.id,
             "grid_data": grid_data,
         }

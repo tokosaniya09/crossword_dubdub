@@ -23,13 +23,13 @@ class PersonaPlayer:
         if not self.model:
             raise ValueError("LLM_MODEL environment variable must be set")
 
-        if self.persona_type == "sports":
+        if self.persona_type == "sports_fan":
             self.allowed_full_topics = ["sports"]
             self.max_consecutive_misses = 3
-        elif self.persona_type == "entertainment":
+        elif self.persona_type == "entertainment_fan":
             self.allowed_full_topics = ["entertainment", "celebrity", "film", "music"]
             self.max_consecutive_misses = 4
-        elif self.persona_type == "current_affairs":
+        elif self.persona_type == "current_affairs_fan":
             self.allowed_full_topics = ["current_affairs", "politics", "business", "technology"]
             self.max_consecutive_misses = 6
         else:

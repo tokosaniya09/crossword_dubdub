@@ -26,9 +26,9 @@ class TrainingOrchestrator:
         self.evaluator = CrosswordEvaluator()
         self.creator = AICreator(model=model, strategy={})
         self.personas = {
-            "sports": PersonaPlayer("sports", model=model),
-            "entertainment": PersonaPlayer("entertainment", model=model),
-            "current_affairs": PersonaPlayer("current_affairs", model=model),
+            "sports_fan": PersonaPlayer("sports_fan", model=model),
+            "entertainment_fan": PersonaPlayer("entertainment_fan", model=model),
+            "current_affairs_fan": PersonaPlayer("current_affairs_fan", model=model),
         }
         self.learning_state: Dict = {}
 
