@@ -216,7 +216,6 @@ def test_authorized_deletion_of_expired_development_snapshot():
     """Authorized cleanup may delete an expired development snapshot."""
     with get_session() as session:
         snap_id = _make_snapshot(session, date.today(), status="completed")
-        # Make it an expired development snapshot
         session.execute(text("UPDATE news_snapshots SET snapshot_type = 'development', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
         session.flush()
         session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
@@ -224,6 +223,52 @@ def test_authorized_deletion_of_expired_development_snapshot():
         session.flush()
         row = session.execute(text("SELECT count(*) FROM news_snapshots WHERE id = :id"), {"id": snap_id}).scalar()
         assert row == 0
+        session.rollback()
+
+
+def test_authorized_cascade_deletion_of_articles():
+    """Authorized deletion cascades to articles."""
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="pending")
+        _make_article(session, snap_id, "https://example.com/c1")
+        _make_article(session, snap_id, "https://example.com/c2")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed', snapshot_type = 'development', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        before = session.execute(text("SELECT count(*) FROM articles WHERE snapshot_id = :id"), {"id": snap_id}).scalar()
+        assert before == 2
+        session.execute(text("SET LOCAL app.cleanup_authorized = 'on'"))
+        session.execute(text("DELETE FROM news_snapshots WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        after_snap = session.execute(text("SELECT count(*) FROM news_snapshots WHERE id = :id"), {"id": snap_id}).scalar()
+        after_art = session.execute(text("SELECT count(*) FROM articles WHERE snapshot_id = :id"), {"id": snap_id}).scalar()
+        assert after_snap == 0
+        assert after_art == 0
+        session.rollback()
+
+
+def test_authorized_cleanup_function():
+    """The SECURITY DEFINER function performs authorized deletion."""
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="pending")
+        _make_article(session, snap_id, "https://example.com/fn")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed', snapshot_type = 'development', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        session.execute(text("SELECT authorized_delete_expired_development_snapshot(:id)"), {"id": snap_id})
+        session.flush()
+        row = session.execute(text("SELECT count(*) FROM news_snapshots WHERE id = :id"), {"id": snap_id}).scalar()
+        assert row == 0
+        art = session.execute(text("SELECT count(*) FROM articles WHERE snapshot_id = :id"), {"id": snap_id}).scalar()
+        assert art == 0
+        session.rollback()
+
+
+def test_cleanup_function_rejects_training():
+    with get_session() as session:
+        snap_id = _make_snapshot(session, date.today(), status="pending", snapshot_type="training")
+        session.execute(text("UPDATE news_snapshots SET status = 'completed', expires_at = NOW() - INTERVAL '1 hour' WHERE id = :id"), {"id": snap_id})
+        session.flush()
+        with pytest.raises(Exception):
+            session.execute(text("SELECT authorized_delete_expired_development_snapshot(:id)"), {"id": snap_id})
         session.rollback()
 
 
